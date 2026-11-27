@@ -45,7 +45,7 @@ class WeatherFeed:
             if os.path.exists(path):
                 try:
                     df = pd.read_csv(path)
-                    df["DATE_TIME"] = pd.to_datetime(df["DATE_TIME"])
+                    df["DATE_TIME"] = pd.to_datetime(df["DATE_TIME"], format="mixed")
                     df = df.sort_values("DATE_TIME").reset_index(drop=True)
                     self.solar_series[n] = df
                 except Exception:

@@ -1,5 +1,6 @@
 """FastAPI core server for Plant or Pipe?"""
 import asyncio
+from contextlib import asynccontextmanager
 import json
 import os
 import time
@@ -56,27 +57,29 @@ def create_app(db_path: str = DB_PATH, registry_path: str = REGISTRY_PATH) -> Fa
     weather = WeatherFeed(data_dir=os.path.join(BASE_DIR, "data"))
     engine = FleetEngine(registry=registry, db=db, weather_feed=weather)
 
-    app = FastAPI(title="Plant or Pipe?", version="1.0.0")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.loop_active = True
+        task = asyncio.create_task(_state_loop())
+        app.state.state_task = task
+        try:
+            yield
+        finally:
+            app.state.loop_active = False
+            task.cancel()
+
+    app = FastAPI(title="Plant or Pipe?", version="1.0.0", lifespan=lifespan)
     app.state.engine = engine
     app.state.db = db
     app.state.registry = registry
     app.state.known_assets = known_assets
+    app.state.loop_active = False
     app.state.cached_state = engine.build_state()
 
     async def _state_loop():
         while True:
             app.state.cached_state = engine.build_state()
             await asyncio.sleep(1.0)
-
-    @app.on_event("startup")
-    async def startup_event():
-        app.state.state_task = asyncio.create_task(_state_loop())
-
-    @app.on_event("shutdown")
-    async def shutdown_event():
-        task = getattr(app.state, "state_task", None)
-        if task:
-            task.cancel()
 
     @app.post("/ingest")
     def ingest(batch: IngestBatch):
@@ -97,10 +100,12 @@ def create_app(db_path: str = DB_PATH, registry_path: str = REGISTRY_PATH) -> Fa
         return {"assets": registry["assets"]}
 
     @app.get("/api/state")
-    def get_state():
-        if os.environ.get("MOCK") == "1" and os.path.exists(MOCK_STATE_PATH):
+    def get_state(mock: int = Query(0)):
+        if (mock == 1 or os.environ.get("MOCK") == "1") and os.path.exists(MOCK_STATE_PATH):
             with open(MOCK_STATE_PATH, "r", encoding="utf-8") as f:
                 return json.load(f)
+        if app.state.loop_active:
+            return app.state.cached_state
         return engine.build_state()
 
     @app.get("/api/history")

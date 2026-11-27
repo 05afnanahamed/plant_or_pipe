@@ -139,3 +139,54 @@ def test_inject_and_commands(client):
     assert cmds["commands"][0]["cmd"] == "trip"
     # Second poll is empty
     assert client.get("/api/commands?gateway_id=gw-wind-01").json()["commands"] == []
+
+
+# T7: Backfill detection and dedupe
+def test_t7_backfill_and_mock_state(client):
+    now = int(time.time() * 1000)
+    old_ts = now - 20_000  # 20s old -> backfilled=1
+    batch = {
+        "gateway_id": "gw-bio-01",
+        "boot_id": "bf001",
+        "readings": [
+            {"asset_id": "BIO-01", "seq": i, "ts": old_ts + i * 1000, "value": 1500.0, "unit": "kW", "tag": "SIMULATED", "q": "good"}
+            for i in range(5)
+        ],
+    }
+    r1 = client.post("/ingest", json=batch)
+    assert r1.status_code == 200
+    assert r1.json() == {"accepted": 5, "duplicates": 0, "unknown_asset": 0}
+    st = client.get("/api/state").json()
+    assert st["ingest"]["backfilled"] == 5
+
+    # Mock state query param
+    mock_st = client.get("/api/state?mock=1").json()
+    assert mock_st["fleet"]["unreported"]["count"] == 1
+
+    # Outlook has 6 points labelled oracle weather
+    assert len(st["outlook"]) == 6
+    assert st["outlook"][0]["offset_h"] == 1
+    assert "oracle weather" in st["outlook"][0]["label"]
+
+
+def test_bench_alert_uses_mw_unit():
+    from server.alerts import AlertTracker
+    tracker = AlertTracker(confirm_n=1)
+    tracker.update(
+        {
+            "asset_id": "BENCH-01",
+            "name": "Edge Node (bench source)",
+            "site": "Bench",
+            "unit": "mW",
+            "status": "PLANT_FAULT",
+            "cause": "plant",
+            "ratio": 0.45,
+            "expected_kw": 900.0,
+            "last": {"value_kw": 405.0},
+        },
+        1000,
+    )
+    alerts = tracker.get_alerts(1000)
+    assert len(alerts) == 1
+    assert "mW" in alerts[0]["text"]
+    assert "kW" not in alerts[0]["text"]

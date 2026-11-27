@@ -30,9 +30,10 @@ class AlertTracker:
                 site = asset_state.get("site", aid)
                 name = asset_state.get("name", aid)
                 if status == "PLANT_FAULT":
+                    unit = asset_state.get("unit", "mW" if aid == "BENCH-01" else "kW")
                     val = asset_state["last"]["value_kw"] if asset_state.get("last") else 0.0
                     exp = asset_state.get("expected_kw")
-                    text = f"PLANT_FAULT at {name} ({site}): {val:.1f} kW vs {exp:.1f} kW expected" if exp is not None else f"PLANT_FAULT at {name} ({site})"
+                    text = f"PLANT_FAULT at {name} ({site}): {val:.1f} {unit} vs {exp:.1f} {unit} expected" if exp is not None else f"PLANT_FAULT at {name} ({site})"
                 elif status == "LIKELY_COMMS":
                     text = f"Likely comms loss at {name} ({site})"
                 elif status == "UNDERPERFORMING":

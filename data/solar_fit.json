@@ -1,0 +1,22 @@
+{
+  "plant1": {
+    "k_raw": 31962.0351,
+    "scale": 0.110635,
+    "k_rescaled": 3536.117,
+    "p99_ac": 27116.21,
+    "heldout_mape_pct": 4.9,
+    "train_days": 10,
+    "heldout_days": 24,
+    "rows": 3057
+  },
+  "plant2": {
+    "k_raw": 25003.5156,
+    "scale": 0.098068,
+    "k_rescaled": 2452.0491,
+    "p99_ac": 20393.98,
+    "heldout_mape_pct": 29.76,
+    "train_days": 10,
+    "heldout_days": 5,
+    "rows": 1301
+  }
+}

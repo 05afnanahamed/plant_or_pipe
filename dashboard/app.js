@@ -48,6 +48,31 @@ const fleetChart = new Chart(document.getElementById("chart-fleet"), {
   },
 });
 
+const ratioThresholdsPlugin = {
+  id: "ratioThresholds",
+  afterDatasetsDraw(chart) {
+    const { ctx, chartArea, scales } = chart;
+    if (!chartArea || !scales.y) return;
+    const drawLine = (val, color, label) => {
+      const y = scales.y.getPixelForValue(val);
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.moveTo(chartArea.left, y);
+      ctx.lineTo(chartArea.right, y);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.fillText(label, chartArea.right - 68, y - 4);
+      ctx.restore();
+    };
+    drawLine(0.85, "#22c55e", "0.85 healthy");
+    drawLine(0.60, "#ef4444", "0.60 fault");
+  },
+};
+
 const ratioChart = new Chart(document.getElementById("chart-ratios"), {
   type: "bar",
   data: {
@@ -61,6 +86,27 @@ const ratioChart = new Chart(document.getElementById("chart-ratios"), {
       y: { min: 0, max: 1.2, title: { display: true, text: "Ratio", color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
     },
     plugins: { legend: { display: false } },
+  },
+  plugins: [ratioThresholdsPlugin],
+});
+
+const outlookChart = new Chart(document.getElementById("chart-outlook"), {
+  type: "bar",
+  data: {
+    labels: [],
+    datasets: [
+      { label: "Firm (kW)", data: [], backgroundColor: "#38bdf8", stack: "gen" },
+      { label: "Variable (kW)", data: [], backgroundColor: "#22c55e", stack: "gen" },
+      { label: "Demand (kW, SIMULATED)", data: [], type: "line", borderColor: "#f59e0b", borderDash: [5, 5], tension: 0.2, pointRadius: 2 },
+    ],
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    scales: {
+      x: { stacked: true, ticks: { color: "#94a3b8" }, grid: { display: false } },
+      y: { stacked: true, beginAtZero: true, title: { display: true, text: "kW", color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
+    },
+    plugins: { legend: { labels: { color: "#f8fafc", boxWidth: 12 } } },
   },
 });
 
@@ -205,12 +251,22 @@ function render(s) {
   });
   ratioChart.update("none");
 
+  // Update 6-hour outlook chart
+  const ol = s.outlook || [];
+  if (ol.length > 0) {
+    outlookChart.data.labels = ol.map((p) => `+${p.offset_h}h`);
+    outlookChart.data.datasets[0].data = ol.map((p) => p.firm_kw);
+    outlookChart.data.datasets[1].data = ol.map((p) => p.variable_kw);
+    outlookChart.data.datasets[2].data = ol.map((p) => p.demand_kw);
+    outlookChart.update("none");
+  }
+
   if (SHOW_CONSOLE) buildConsole(s.assets || [], s.bench);
 }
 
 async function poll() {
   try {
-    const url = USE_MOCK ? "/api/state" : "/api/state";
+    const url = USE_MOCK ? "/api/state?mock=1" : "/api/state";
     const res = await fetch(url);
     if (res.ok) render(await res.json());
   } catch (e) {

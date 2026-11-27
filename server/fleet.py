@@ -8,6 +8,7 @@ from typing import Dict, List, Optional
 from server.alerts import AlertTracker, build_recommendations
 from server.demand import demand_kw
 from server.diagnose import CFG, classify, estimate_range, ratio
+from server.outlook import build_outlook
 from server.weather_feed import WeatherFeed, expected_for_asset, sim_datetime
 
 
@@ -226,6 +227,7 @@ class FleetEngine:
                             "asset_id": aid,
                             "name": a["name"],
                             "site": a["site"],
+                            "unit": "mW",
                             "status": status,
                             "cause": cause,
                             "ratio": bench_state["ratio"],
@@ -316,6 +318,15 @@ class FleetEngine:
             }
 
             recs = build_recommendations(asset_states, fleet, self.assets_cfg)
+            ratios_by_id = {a["asset_id"]: a["ratio"] for a in asset_states}
+            outlook = build_outlook(
+                self.assets_cfg,
+                ratios_by_id,
+                now_ms,
+                self.clock_cfg,
+                self.weather_feed,
+                peak_kw=peak_kw,
+            )
             return {
                 "server_ms": now_ms,
                 "sim_time": sim_dt.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -324,7 +335,7 @@ class FleetEngine:
                 "bench": bench_state,
                 "alerts": self.alerts.get_alerts(now_ms),
                 "recommendations": recs,
-                "outlook": [],
+                "outlook": outlook,
                 "ingest": dict(self.db.counters),
             }
 

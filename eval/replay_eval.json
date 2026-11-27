@@ -1,0 +1,27 @@
+{
+  "note": "Prototype offline evaluation. k and thresholds tuned on days 1-10 only; evaluated on held-out days 11+.",
+  "plants": {
+    "SOL-01": {
+      "heldout_day_start": "2020-05-25",
+      "heldout_day_end": "2020-06-17",
+      "heldout_days": 24,
+      "rows_evaluated": 2228,
+      "daylight_mape_pct": 4.9,
+      "alert_minutes": 480,
+      "plant_fault_minutes": 0,
+      "underperf_minutes": 555,
+      "dataset_gap_events": 14
+    },
+    "SOL-02": {
+      "heldout_day_start": "2020-06-13",
+      "heldout_day_end": "2020-06-17",
+      "heldout_days": 5,
+      "rows_evaluated": 480,
+      "daylight_mape_pct": 29.76,
+      "alert_minutes": 750,
+      "plant_fault_minutes": 75,
+      "underperf_minutes": 675,
+      "dataset_gap_events": 0
+    }
+  }
+}
