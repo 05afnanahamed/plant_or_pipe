@@ -59,7 +59,7 @@
                 <th>Pipe (Link)</th>
                 <th>Plant (Health)</th>
                 <th class="num">Actual / Expected</th>
-                <th class="num">Ratio</th>
+                <th class="num">Ratio (5s avg)</th>
                 <th class="num">Avail.</th>
                 <th>Diagnosis / Estimate</th>
               </tr>
@@ -74,10 +74,10 @@
           <h2>Active Alerts &amp; Ingest</h2>
         </div>
         <div class="ingest-strip">
-          <span>Received: <strong class="num" id="ing-recv">0</strong></span>
-          <span>Backfilled: <strong class="num" id="ing-bf">0</strong></span>
-          <span>Duplicates dropped: <strong class="num" id="ing-dup">0</strong></span>
-          <span>Unknown: <strong class="num" id="ing-unk">0</strong></span>
+          <div class="ing-kpi"><span class="muted">Received</span><strong class="num" id="ing-recv">0</strong></div>
+          <div class="ing-kpi" id="ing-bf-box"><span class="muted">Backfilled</span><strong class="num" id="ing-bf">0</strong></div>
+          <div class="ing-kpi" id="ing-dup-box"><span class="muted">Dupes Dropped</span><strong class="num" id="ing-dup">0</strong></div>
+          <div class="ing-kpi"><span class="muted">Unknown</span><strong class="num" id="ing-unk">0</strong></div>
         </div>
         <ul class="alert-list" id="alert-list">
           <li class="muted">No active alerts.</li>

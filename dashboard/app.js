@@ -212,6 +212,8 @@ function render(s) {
   const sorted = sortAssetsByProblem(s.assets || []);
   for (const a of sorted) {
     const tr = document.createElement("tr");
+    if (a.status === "PLANT_FAULT" || a.status === "SUSPECT") tr.className = "row-bad";
+    else if (a.status === "LIKELY_COMMS" || a.status === "UNDERPERFORMING") tr.className = "row-warn";
     const isSilent = a.trust === "STALE" || a.trust === "OFFLINE";
 
     // Asset + compact provenance dot
@@ -299,15 +301,19 @@ function render(s) {
 
   // Ingest & alerts
   const ing = s.ingest || {};
+  const bfVal = ing.backfilled ?? 0;
+  const dupVal = ing.duplicates_dropped ?? 0;
   document.getElementById("ing-recv").textContent = ing.received ?? 0;
-  document.getElementById("ing-bf").textContent = ing.backfilled ?? 0;
-  document.getElementById("ing-dup").textContent = ing.duplicates_dropped ?? 0;
+  document.getElementById("ing-bf").textContent = bfVal;
+  document.getElementById("ing-dup").textContent = dupVal;
   document.getElementById("ing-unk").textContent = ing.unknown_asset ?? 0;
+  document.getElementById("ing-bf-box").classList.toggle("ing-highlight-bf", bfVal > 0);
+  document.getElementById("ing-dup-box").classList.toggle("ing-highlight-dup", dupVal > 0);
 
   const alertUl = document.getElementById("alert-list");
   alertUl.textContent = "";
   if (alerts.length === 0) {
-    alertUl.appendChild(el("li", "muted", "No active alerts."));
+    alertUl.appendChild(el("li", "all-clear", "● All clear — no active faults or comms losses."));
   } else {
     for (const al of alerts) {
       const li = el("li", `sev-${al.severity}`);
