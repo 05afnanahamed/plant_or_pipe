@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,149 +8,191 @@
   <script src="/vendor/chart.min.js"></script>
 </head>
 <body>
-  <div id="disconnect-banner" class="disconnect-banner hidden">
+  <div id="disconnect-banner" class="disconnect-banner hidden" role="alert">
     Dashboard disconnected — last update <span id="disconnect-age">0</span> s ago
   </div>
 
   <header class="topbar">
     <div class="brand">
-      <h1>Plant or Pipe?</h1>
-      <span class="subtitle">Integrated Monitoring of Renewable Energy Generation</span>
+      <div class="brand-logo" aria-hidden="true">⚡</div>
+      <div>
+        <h1>Plant or Pipe?</h1>
+        <span class="subtitle">Integrated Monitoring of Renewable Energy Generation</span>
+      </div>
     </div>
     <div class="meta">
       <span class="pill" id="live-pulse"><span class="pulse-dot"></span> <span id="pulse-text">updated 0s ago</span></span>
       <span class="pill" id="sim-time">Sim: --</span>
-      <span class="pill pill-note">Decision support only · No remote control</span>
+      <span class="pill pill-note">Decision support only · No control</span>
+      <button class="theme-toggle" id="theme-toggle" type="button" title="Switch Light / Dark theme">☀️ Light</button>
     </div>
   </header>
 
   <main class="container">
+    <!-- Hidden Fault Console (?console=1) docked near top for live demos -->
+    <section class="card console-drawer hidden" id="console-drawer">
+      <div class="section-header">
+        <h2>🎛️ Fault Injection Console (Demo / Testing · Requires ENABLE_FAULT_INJECTION=1)</h2>
+        <button class="btn btn-clear" id="btn-clear-all">Clear All Faults</button>
+      </div>
+      <div class="console-grid" id="console-grid"></div>
+    </section>
+
     <!-- 3 Headline Cards (5-second rule) -->
     <section class="headlines">
-      <article class="card headline-card" id="card-generating">
+      <article class="card card-3d headline-card" id="card-generating">
         <div class="card-label">1. GENERATING NOW</div>
         <div class="headline-value num" id="hl-confirmed">-- kW</div>
         <div class="headline-sub" id="hl-unreported">Unreported: --</div>
       </article>
-      <article class="card headline-card clickable" id="card-wrong" title="Jump to Active Alerts">
+      <article class="card card-3d headline-card clickable" id="card-wrong" title="Jump to Active Alerts">
         <div class="card-label">2. IS ANYTHING WRONG?</div>
         <div class="headline-value num" id="hl-alerts-count">0 alerts</div>
         <div class="headline-sub" id="hl-worst-alert">All reporting assets normal.</div>
       </article>
-      <article class="card headline-card" id="card-freshness">
+      <article class="card card-3d headline-card" id="card-freshness">
         <div class="card-label">3. DATA FRESHNESS</div>
         <div class="headline-value num" id="hl-max-age">-- s</div>
         <div class="headline-sub" id="hl-stale-count">0 stale · 0 offline</div>
       </article>
     </section>
 
-    <!-- Fleet Assets Table + Active Alerts (Right Column) -->
-    <section class="grid-main">
-      <div class="card">
-        <div class="section-header">
-          <h2>Fleet Assets — Pipe vs. Plant Status</h2>
-          <span class="muted">Missing data is never shown or summed as zero</span>
-        </div>
-        <div class="table-wrap">
-          <table class="asset-table">
-            <thead>
-              <tr>
-                <th>Asset</th>
-                <th>Pipe (Link)</th>
-                <th>Plant (Health)</th>
-                <th class="num">Actual / Expected</th>
-                <th class="num">Ratio (5s avg)</th>
-                <th class="num">Avail.</th>
-                <th>Diagnosis / Estimate</th>
-              </tr>
-            </thead>
-            <tbody id="assets-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <aside class="card" id="alerts-section">
-        <div class="section-header">
-          <h2>Active Alerts &amp; Ingest</h2>
-        </div>
-        <div class="ingest-strip">
-          <div class="ing-kpi"><span class="muted">Received</span><strong class="num" id="ing-recv">0</strong></div>
-          <div class="ing-kpi" id="ing-bf-box"><span class="muted">Backfilled</span><strong class="num" id="ing-bf">0</strong></div>
-          <div class="ing-kpi" id="ing-dup-box"><span class="muted">Dupes Dropped</span><strong class="num" id="ing-dup">0</strong></div>
-          <div class="ing-kpi"><span class="muted">Unknown</span><strong class="num" id="ing-unk">0</strong></div>
-        </div>
-        <ul class="alert-list" id="alert-list">
-          <li class="muted">No active alerts.</li>
-        </ul>
-      </aside>
-    </section>
-
-    <!-- Slim Edge Node Strip -->
-    <section class="card bench-strip" id="bench-card">
-      <div class="bench-left">
-        <strong>Edge Node (BENCH-01)</strong>
-        <span class="badge tag-measured" id="bench-tag">MEASURED</span>
-        <span class="muted">Bench load (not a renewable plant · excluded from fleet kW)</span>
-      </div>
-      <div class="bench-stats">
-        <span>Power: <strong class="num" id="bench-mw">-- mW</strong></span>
-        <span>Nominal: <strong class="num" id="bench-nom">-- mW</strong></span>
-        <span>Ratio: <strong class="num" id="bench-ratio">--</strong></span>
-        <span>Bus V / I: <strong class="num" id="bench-vi">--</strong></span>
-        <span id="bench-status">● LIVE · HEALTHY</span>
-      </div>
-    </section>
-
-    <!-- Charts Row: Fleet Output, 60s Sparklines (/api/history), 6h Outlook -->
-    <section class="charts-row">
-      <div class="card chart-card">
-        <div class="section-header">
-          <h2>Fleet Confirmed Output vs Demand (kW)</h2>
-          <span class="muted">Gaps shown as breaks</span>
-        </div>
-        <div class="chart-box"><canvas id="chart-fleet"></canvas></div>
-      </div>
-      <div class="card chart-card">
-        <div class="section-header">
-          <h2>Per-Asset 60s History (/api/history)</h2>
-          <span class="muted">Null gaps preserved</span>
-        </div>
-        <div class="spark-grid" id="spark-grid"></div>
-      </div>
-      <div class="card chart-card">
-        <div class="section-header">
-          <h2>6-Hour Outlook (kW)</h2>
-          <span class="muted" id="outlook-label">Oracle weather stand-in</span>
-        </div>
-        <div class="chart-box"><canvas id="chart-outlook"></canvas></div>
-      </div>
-    </section>
-
-    <!-- Decision Panel -->
-    <section class="card">
+    <!-- Live 3D-Styled Plant vs Pipe Topology Strip -->
+    <section class="card card-3d topology-card">
       <div class="section-header">
-        <h2>Availability &amp; Decision Support</h2>
-        <span class="muted">Demand model: SIMULATED</span>
+        <h2>Live Plant-vs-Pipe Topology</h2>
+        <span class="muted">Click any node or table row to inspect 600s history · Pipe break = comms loss · Node alert = plant fault</span>
       </div>
-      <div class="split-stats">
-        <div><span class="muted">Firm (Hydro+Bio)</span><strong class="num" id="dec-firm">-- kW</strong></div>
-        <div><span class="muted">Variable (Solar+Wind)</span><strong class="num" id="dec-var">-- kW</strong></div>
-        <div><span class="muted">Demand</span><strong class="num" id="dec-demand">-- kW</strong></div>
-        <div><span class="muted">Gap Range</span><strong class="num" id="dec-gap">-- kW</strong></div>
-        <div><span class="muted">Confirmed Share</span><strong class="num" id="dec-share">-- %</strong></div>
-      </div>
-      <ul class="rec-list" id="rec-list"></ul>
+      <div class="topology-grid" id="topology-grid"></div>
     </section>
 
-    <!-- Hidden Fault Console (?console=1) -->
-    <section class="card console-drawer hidden" id="console-drawer">
-      <div class="section-header">
-        <h2>Fault Injection Console (Demo / Testing · Requires ENABLE_FAULT_INJECTION=1)</h2>
-        <button class="btn btn-clear" id="btn-clear-all">Clear All Faults</button>
+    <!-- View Tabs to keep everything scannable without endless scrolling -->
+    <nav class="view-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="overview" role="tab">Overview &amp; Alerts</button>
+      <button class="tab-btn" data-tab="charts" role="tab">Charts &amp; 6h Outlook</button>
+      <button class="tab-btn" data-tab="decision" role="tab">Availability &amp; Bench Node</button>
+    </nav>
+
+    <!-- TAB 1: Overview (Fleet Table + Active Alerts) -->
+    <section class="tab-panel active" id="tab-overview">
+      <div class="grid-main">
+        <div class="card card-3d">
+          <div class="section-header">
+            <h2>Fleet Assets — Pipe vs. Plant Status</h2>
+            <span class="muted">Missing data is never shown or summed as zero</span>
+          </div>
+          <div class="table-wrap">
+            <table class="asset-table">
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th>Pipe (Link)</th>
+                  <th>Plant (Health)</th>
+                  <th class="num">Actual / Expected</th>
+                  <th class="num">Ratio (5s avg)</th>
+                  <th class="num">Avail.</th>
+                  <th>Diagnosis / Estimate</th>
+                </tr>
+              </thead>
+              <tbody id="assets-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <aside class="card card-3d" id="alerts-section">
+          <div class="section-header">
+            <h2>Active Alerts &amp; Ingest</h2>
+          </div>
+          <div class="ingest-strip">
+            <div class="ing-kpi"><span class="muted">Received</span><strong class="num" id="ing-recv">0</strong></div>
+            <div class="ing-kpi" id="ing-bf-box"><span class="muted">Backfilled</span><strong class="num" id="ing-bf">0</strong></div>
+            <div class="ing-kpi" id="ing-dup-box"><span class="muted">Dupes Dropped</span><strong class="num" id="ing-dup">0</strong></div>
+            <div class="ing-kpi"><span class="muted">Unknown</span><strong class="num" id="ing-unk">0</strong></div>
+          </div>
+          <ul class="alert-list" id="alert-list">
+            <li class="all-clear">● All clear — no active faults or comms losses.</li>
+          </ul>
+        </aside>
       </div>
-      <div class="console-grid" id="console-grid"></div>
+    </section>
+
+    <!-- TAB 2: Charts & 6h Outlook -->
+    <section class="tab-panel" id="tab-charts">
+      <div class="charts-row">
+        <div class="card card-3d chart-card">
+          <div class="section-header">
+            <h2>Fleet Confirmed Output vs Demand (kW)</h2>
+            <span class="muted">Gaps shown as breaks</span>
+          </div>
+          <div class="chart-box"><canvas id="chart-fleet"></canvas></div>
+        </div>
+        <div class="card card-3d chart-card">
+          <div class="section-header">
+            <h2>Per-Asset 60s History (/api/history)</h2>
+            <span class="muted">Null gaps preserved</span>
+          </div>
+          <div class="spark-grid" id="spark-grid"></div>
+        </div>
+        <div class="card card-3d chart-card">
+          <div class="section-header">
+            <h2>6-Hour Outlook (kW)</h2>
+            <span class="muted" id="outlook-label">Oracle weather stand-in</span>
+          </div>
+          <div class="chart-box"><canvas id="chart-outlook"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Decision Support & Bench Node -->
+    <section class="tab-panel" id="tab-decision">
+      <div class="grid-decision">
+        <div class="card card-3d">
+          <div class="section-header">
+            <h2>Availability &amp; Decision Support</h2>
+            <span class="muted">Demand model: SIMULATED</span>
+          </div>
+          <div class="split-stats">
+            <div><span class="muted">Firm (Hydro+Bio)</span><strong class="num" id="dec-firm">-- kW</strong></div>
+            <div><span class="muted">Variable (Solar+Wind)</span><strong class="num" id="dec-var">-- kW</strong></div>
+            <div><span class="muted">Demand</span><strong class="num" id="dec-demand">-- kW</strong></div>
+            <div><span class="muted">Gap Range</span><strong class="num" id="dec-gap">-- kW</strong></div>
+            <div><span class="muted">Confirmed Share</span><strong class="num" id="dec-share">-- %</strong></div>
+          </div>
+          <ul class="rec-list" id="rec-list"></ul>
+        </div>
+
+        <aside class="card card-3d bench-card" id="bench-card">
+          <div class="section-header">
+            <h2>Edge Node (BENCH-01)</h2>
+            <span class="badge tag-measured" id="bench-tag">MEASURED</span>
+          </div>
+          <p class="muted" style="margin-bottom: 12px;">USB power bank + 220 Ω resistor load. Not a renewable plant; excluded from fleet kW total.</p>
+          <div class="bench-metrics">
+            <div><span class="muted">Power</span><strong class="num" id="bench-mw">-- mW</strong></div>
+            <div><span class="muted">Nominal</span><strong class="num" id="bench-nom">-- mW</strong></div>
+            <div><span class="muted">Ratio</span><strong class="num" id="bench-ratio">--</strong></div>
+            <div><span class="muted">Bus V / I</span><strong class="num" id="bench-vi">--</strong></div>
+          </div>
+          <div id="bench-status" style="margin-top: 10px;">● LIVE · HEALTHY</div>
+        </aside>
+      </div>
     </section>
   </main>
+
+  <!-- Asset Inspector Modal (Click any asset row or topology node) -->
+  <div class="modal-backdrop hidden" id="inspector-modal">
+    <div class="modal-card card card-3d">
+      <div class="section-header">
+        <div>
+          <h2 id="insp-title">Asset Inspector</h2>
+          <span class="muted" id="insp-sub">--</span>
+        </div>
+        <button class="btn" id="insp-close" type="button">✕ Close</button>
+      </div>
+      <p id="insp-diag" style="margin-bottom: 12px; font-size: 13.5px;"></p>
+      <div class="chart-box" style="height: 240px;"><canvas id="chart-inspector"></canvas></div>
+    </div>
+  </div>
 
   <footer class="footer">
     <div class="legend-inline">
