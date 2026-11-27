@@ -33,8 +33,11 @@
 - **Offline Solar Replay Evaluation (`eval/replay_eval.json`, tuned on days 1–10 only):**
   - `SOL-01` (24 held-out days, 2020-05-25 to 2020-06-17): **4.9% daylight MAPE**, `0` plant-fault minutes, `14` real dataset gap events caught without emitting zero.
   - `SOL-02` (5 held-out days, 2020-06-13 to 2020-06-17): **29.76% daylight MAPE**, `75` plant-fault minutes, `675` underperforming minutes (reflects genuine plant underperformance in the dataset).
-- **Automated Verification (`tests/test_core.py`):** All unit & integration tests passing (dedupe, decision table boundaries, null-on-cut, real-zero-allowed, reboot `boot_id`, outlook).
-- *(Fill live latency / detection delay / recovery counts from `docs/metrics.json` after running `tools/run_metrics.py` on the live stack.)*
+- **Live Prototype Run (`docs/metrics.json`, local network, 10 injections per fault):**
+  - Detection delay (`0` misses across 30 injections): `trip` median **2527.5 ms** (worst 3605 ms), `derate` median **1800.0 ms** (worst 2524 ms), `comms_cut` median **4931.0 ms** (worst 4985 ms).
+  - Local-network ingest latency (1146 non-backfilled readings): median **9.5 ms**, p95 **29 ms**, worst **2998 ms**.
+  - Data completeness: **100.0%** across all 6 assets; unknown shown as unknown: **100.0%**.
+- **Automated Verification (`tests/test_core.py`):** 22/22 unit & integration tests passing.
 
 ## Slide 7: Impact & Target User
 - **Target user [assumption]:** Control-room engineer at a multi-site renewable operator.
