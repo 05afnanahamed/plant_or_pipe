@@ -1,0 +1,141 @@
+"""Automated tests T1-T10 for Member B core server and diagnostic logic."""
+import os
+import time
+import pytest
+from fastapi.testclient import TestClient
+
+from server.diagnose import CFG, classify, estimate_range, ratio
+from server.expected import biomass_expected, hydro_expected, solar_expected, wind_expected
+from server.main import create_app
+
+
+@pytest.fixture()
+def client(tmp_path):
+    db_file = str(tmp_path / "test_readings.db")
+    app = create_app(db_path=db_file)
+    return TestClient(app)
+
+
+# T3: Expected models
+def test_t3_expected_models():
+    assert wind_expected(2.0, 2500.0) == 0.0
+    assert wind_expected(3.0, 2500.0) == 0.0
+    w_mid = wind_expected(7.5, 2500.0)
+    assert 500.0 < w_mid < 700.0
+    assert wind_expected(12.0, 2500.0) == 2500.0
+    assert wind_expected(20.0, 2500.0) == 2500.0
+    assert wind_expected(26.0, 2500.0) == 0.0
+    assert 795.0 < hydro_expected(0.96, 100.0, 0.85) < 805.0
+    assert biomass_expected(0.5, 15000.0, 0.20) == 1500.0
+    assert solar_expected(0.8, 25.0, 3000.0) == pytest.approx(2400.0)
+    assert solar_expected(0.8, 45.0, 3000.0) < 2400.0
+
+
+# T2: Diagnose decision table + boundaries
+@pytest.mark.parametrize(
+    "age_s,r_now,r_last,q,flatline,exp_trust,exp_status,exp_cause",
+    [
+        (2.0, 0.90, 0.90, "good", False, "LIVE", "HEALTHY", "none"),
+        (5.0, 0.85, 0.85, "good", False, "LIVE", "HEALTHY", "none"),
+        (3.0, 0.849, 0.85, "good", False, "LIVE", "UNDERPERFORMING", "plant"),
+        (3.0, 0.60, 0.60, "good", False, "LIVE", "UNDERPERFORMING", "plant"),
+        (3.0, 0.599, 0.60, "good", False, "LIVE", "PLANT_FAULT", "plant"),
+        (3.0, 0.0, 0.90, "good", False, "LIVE", "PLANT_FAULT", "plant"),
+        (3.0, None, 0.90, "good", False, "LIVE", "IDLE", "none"),
+        (3.0, 0.95, 0.95, "suspect", False, "SUSPECT", "SUSPECT", "data"),
+        (3.0, 0.95, 0.95, "good", True, "SUSPECT", "SUSPECT", "data"),
+        (5.1, 0.95, 0.95, "good", False, "STALE", "LIKELY_COMMS", "comms"),
+        (15.0, 0.95, 0.60, "good", False, "STALE", "LIKELY_COMMS", "comms"),
+        (15.1, 0.95, 0.95, "good", False, "OFFLINE", "LIKELY_COMMS", "comms"),
+        (8.0, 0.40, 0.40, "good", False, "STALE", "SUSPECT", "ambiguous"),
+        (20.0, 0.40, 0.40, "good", False, "OFFLINE", "SUSPECT", "ambiguous"),
+    ],
+)
+def test_t2_diagnose_table(age_s, r_now, r_last, q, flatline, exp_trust, exp_status, exp_cause):
+    trust, status, cause, _ = classify(age_s, r_now, r_last, q_last=q, flatline=flatline, cfg=CFG)
+    assert (trust, status, cause) == (exp_trust, exp_status, exp_cause)
+
+
+def test_ratio_night_returns_none():
+    assert ratio([0, 0, 0, 0, 0], [10, 10, 10, 10, 10], 3000.0) is None
+
+
+def test_estimate_range():
+    lo, hi = estimate_range(2000.0, 0.95)
+    assert lo == pytest.approx(1500.0)
+    assert hi == pytest.approx(2100.0)
+
+
+# T1: Dedupe + T8: Reboot new boot_id
+def test_t1_dedupe_and_t8_reboot(client):
+    now = int(time.time() * 1000)
+    batch = {
+        "gateway_id": "gw-hydro-01",
+        "boot_id": "boot0001",
+        "readings": [
+            {"asset_id": "HYDRO-01", "seq": 0, "ts": now - 1000, "value": 800.0, "unit": "kW", "tag": "SIMULATED", "q": "good"},
+            {"asset_id": "HYDRO-01", "seq": 1, "ts": now, "value": 801.0, "unit": "kW", "tag": "SIMULATED", "q": "good"},
+        ],
+    }
+    r1 = client.post("/ingest", json=batch)
+    assert r1.status_code == 200
+    assert r1.json() == {"accepted": 2, "duplicates": 0, "unknown_asset": 0}
+
+    # Same batch posted twice -> duplicates = 2, DB unchanged
+    r2 = client.post("/ingest", json=batch)
+    assert r2.status_code == 200
+    assert r2.json() == {"accepted": 0, "duplicates": 2, "unknown_asset": 0}
+
+    # T8: Reboot with new boot_id and seq=0 -> no collision
+    batch["boot_id"] = "boot0002"
+    batch["readings"][0]["seq"] = 0
+    batch["readings"] = [batch["readings"][0]]
+    r3 = client.post("/ingest", json=batch)
+    assert r3.status_code == 200
+    assert r3.json() == {"accepted": 1, "duplicates": 0, "unknown_asset": 0}
+
+
+# T4, T5, T6, T10: Unknown is not zero, real zero is allowed, contract check
+def test_t4_t5_t6_t10_state_and_history(client):
+    now = int(time.time() * 1000)
+    # Feed HYDRO-01 with 0 kW (real trip while link alive) -> T6
+    # Feed BIO-01 with 1500 kW (healthy) -> T4
+    # Leave WIND-01 silent -> excluded from confirmed, included in unreported
+    r = client.post("/ingest", json={
+        "gateway_id": "gw-test",
+        "boot_id": "b1",
+        "readings": [
+            {"asset_id": "HYDRO-01", "seq": 0, "ts": now - 1000, "value": 0.0, "unit": "kW", "tag": "SIMULATED", "q": "good"},
+            {"asset_id": "BIO-01", "seq": 0, "ts": now - 1000, "value": 1500.0, "unit": "kW", "tag": "SIMULATED", "q": "good"},
+        ],
+    })
+    assert r.status_code == 200
+
+    st = client.get("/api/state").json()
+    # T10: top-level contract keys
+    for k in ("server_ms", "sim_time", "fleet", "assets", "bench", "alerts", "recommendations", "ingest"):
+        assert k in st
+
+    hydro = next(x for x in st["assets"] if x["asset_id"] == "HYDRO-01")
+    assert hydro["trust"] == "LIVE"
+    assert hydro["status"] == "PLANT_FAULT"  # T6: real zero allowed
+
+    wind = next(x for x in st["assets"] if x["asset_id"] == "WIND-01")
+    assert wind["trust"] in ("STALE", "OFFLINE")
+    assert "WIND-01" in st["fleet"]["unreported"]["assets"]
+    assert st["fleet"]["confirmed_kw"] == pytest.approx(1500.0)
+
+    # T5: History of silent WIND-01 has None (null), never 0
+    hist = client.get("/api/history?asset_id=WIND-01&seconds=10").json()
+    assert len(hist["series"]) == 10
+    assert all(pt["value"] is None for pt in hist["series"])
+
+
+def test_inject_and_commands(client):
+    res = client.post("/api/inject", json={"asset_id": "WIND-01", "fault": "trip"})
+    assert res.status_code == 200
+    cmds = client.get("/api/commands?gateway_id=gw-wind-01").json()
+    assert len(cmds["commands"]) == 1
+    assert cmds["commands"][0]["cmd"] == "trip"
+    # Second poll is empty
+    assert client.get("/api/commands?gateway_id=gw-wind-01").json()["commands"] == []

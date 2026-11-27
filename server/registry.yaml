@@ -1,0 +1,95 @@
+assets:
+  - id: SOL-01
+    name: "Solar Park A"
+    site: "Site 1"
+    type: solar
+    tag: REPLAYED
+    firmness: variable
+    ref_kw: 3000
+    interval_s: 1
+    solar_k: null
+    in_fleet_total: true
+    clock: sim
+
+  - id: SOL-02
+    name: "Solar Park B"
+    site: "Site 2"
+    type: solar
+    tag: REPLAYED
+    firmness: variable
+    ref_kw: 2000
+    interval_s: 1
+    solar_k: null
+    in_fleet_total: true
+    clock: sim
+
+  - id: WIND-01
+    name: "Wind Farm (simulated)"
+    site: "Site 3"
+    type: wind
+    tag: SIMULATED
+    firmness: variable
+    ref_kw: 2500
+    interval_s: 1
+    in_fleet_total: true
+    clock: sim
+
+  - id: HYDRO-01
+    name: "Mini-Hydro (simulated)"
+    site: "Site 4"
+    type: hydro
+    tag: SIMULATED
+    firmness: firm
+    ref_kw: 800
+    interval_s: 1
+    head_m: 100
+    eta: 0.85
+    q_plan_m3s: 0.96
+    in_fleet_total: true
+    clock: sim
+
+  - id: BIO-01
+    name: "Biomass Plant (simulated)"
+    site: "Site 5"
+    type: biomass
+    tag: SIMULATED
+    firmness: firm
+    ref_kw: 1500
+    interval_s: 1
+    feed_kg_s: 0.5
+    cv_kj_kg: 15000
+    eta: 0.20
+    in_fleet_total: true
+    clock: sim
+
+  - id: BENCH-01
+    name: "Edge Node (bench source)"
+    site: "Bench"
+    type: bench
+    tag: MEASURED
+    firmness: n/a
+    ref_kw: null
+    nominal_mw: 900.0
+    interval_s: 1
+    in_fleet_total: false
+    clock: wall
+
+thresholds:
+  stale_after_s: 5
+  offline_after_s: 15
+  min_expected_frac: 0.05
+  underperf_ratio: 0.85
+  fault_ratio: 0.60
+  window: 5
+  confirm_n: 3
+  flatline_n: 10
+
+demand:
+  peak_kw: 9000
+  tag: SIMULATED
+
+clock:
+  sim_start: "2020-05-18T00:00:00"
+  dataset_start: "2020-05-15T00:00:00"
+  dataset_days: 34
+  speed: 300

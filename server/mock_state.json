@@ -1,0 +1,182 @@
+{
+  "server_ms": 1767000123456,
+  "sim_time": "2020-05-18T15:10:00",
+  "fleet": {
+    "confirmed_kw": 4380.4,
+    "unreported": {
+      "count": 1,
+      "assets": ["WIND-01"],
+      "est_lo_kw": 1677.0,
+      "est_hi_kw": 2257.5
+    },
+    "firm_kw": 1220.4,
+    "variable_kw": 3160.0,
+    "demand_kw": 6500.0,
+    "gap_confirmed_kw": 2119.6,
+    "gap_range_kw": [-137.9, 442.6],
+    "renewable_share_pct": 67.4,
+    "health": {
+      "live": 3,
+      "stale": 1,
+      "offline": 0,
+      "suspect": 0
+    },
+    "max_age_s": 7.2
+  },
+  "assets": [
+    {
+      "asset_id": "SOL-01",
+      "name": "Solar Park A",
+      "site": "Site 1",
+      "type": "solar",
+      "tag": "REPLAYED",
+      "firmness": "variable",
+      "ref_kw": 3000,
+      "last": {"ts": 1767000122800, "value_kw": 2160.0, "age_s": 0.7, "backfilled": false},
+      "expected_kw": 2250.0,
+      "ratio": 0.96,
+      "cap_factor": 0.72,
+      "availability_pct": 99.2,
+      "trust": "LIVE",
+      "status": "HEALTHY",
+      "cause": "none",
+      "diagnosis": "Output is in line with expected.",
+      "estimate": null
+    },
+    {
+      "asset_id": "SOL-02",
+      "name": "Solar Park B",
+      "site": "Site 2",
+      "type": "solar",
+      "tag": "REPLAYED",
+      "firmness": "variable",
+      "ref_kw": 2000,
+      "last": {"ts": 1767000122500, "value_kw": 1000.0, "age_s": 1.0, "backfilled": false},
+      "expected_kw": 1050.0,
+      "ratio": 0.95,
+      "cap_factor": 0.50,
+      "availability_pct": 98.5,
+      "trust": "LIVE",
+      "status": "HEALTHY",
+      "cause": "none",
+      "diagnosis": "Output is in line with expected.",
+      "estimate": null
+    },
+    {
+      "asset_id": "WIND-01",
+      "name": "Wind Farm (simulated)",
+      "site": "Site 3",
+      "type": "wind",
+      "tag": "SIMULATED",
+      "firmness": "variable",
+      "ref_kw": 2500,
+      "last": {"ts": 1767000116256, "value_kw": 2104.0, "age_s": 7.2, "backfilled": false},
+      "expected_kw": 2150.0,
+      "ratio": 0.98,
+      "cap_factor": null,
+      "availability_pct": 93.0,
+      "trust": "STALE",
+      "status": "LIKELY_COMMS",
+      "cause": "comms",
+      "diagnosis": "Data stopped 7.2 s ago while the last readings were normal. Likely a communication problem, not a plant trip. Output unknown, not zero.",
+      "estimate": {"lo_kw": 1677.0, "hi_kw": 2257.5, "label": "ESTIMATE, not measured"}
+    },
+    {
+      "asset_id": "HYDRO-01",
+      "name": "Mini-Hydro (simulated)",
+      "site": "Site 4",
+      "type": "hydro",
+      "tag": "SIMULATED",
+      "firmness": "firm",
+      "ref_kw": 800,
+      "last": {"ts": 1767000122900, "value_kw": 790.4, "age_s": 0.6, "backfilled": false},
+      "expected_kw": 800.5,
+      "ratio": 0.99,
+      "cap_factor": 0.99,
+      "availability_pct": 100.0,
+      "trust": "LIVE",
+      "status": "HEALTHY",
+      "cause": "none",
+      "diagnosis": "Output is in line with expected.",
+      "estimate": null
+    },
+    {
+      "asset_id": "BIO-01",
+      "name": "Biomass Plant (simulated)",
+      "site": "Site 5",
+      "type": "biomass",
+      "tag": "SIMULATED",
+      "firmness": "firm",
+      "ref_kw": 1500,
+      "last": {"ts": 1767000123000, "value_kw": 430.0, "age_s": 0.5, "backfilled": false},
+      "expected_kw": 1500.0,
+      "ratio": 0.29,
+      "cap_factor": 0.29,
+      "availability_pct": 100.0,
+      "trust": "LIVE",
+      "status": "PLANT_FAULT",
+      "cause": "plant",
+      "diagnosis": "Data is fresh but output is far below expected. Likely a plant problem.",
+      "estimate": null
+    }
+  ],
+  "bench": {
+    "asset_id": "BENCH-01",
+    "name": "Edge Node (bench source)",
+    "value_mw": 912.4,
+    "nominal_mw": 900.0,
+    "ratio": 1.01,
+    "age_s": 0.4,
+    "trust": "LIVE",
+    "status": "HEALTHY",
+    "cause": "none",
+    "diagnosis": "Output is in line with expected.",
+    "v_V": 5.07,
+    "i_mA": 179.9,
+    "tag": "MEASURED"
+  },
+  "alerts": [
+    {
+      "id": 17,
+      "ts": 1767000118000,
+      "asset_id": "BIO-01",
+      "severity": "critical",
+      "cause": "plant",
+      "text": "PLANT_FAULT at Biomass Plant (simulated) (Site 5): 430.0 kW vs 1500.0 kW expected",
+      "since_s": 5
+    },
+    {
+      "id": 16,
+      "ts": 1767000117000,
+      "asset_id": "WIND-01",
+      "severity": "warn",
+      "cause": "comms",
+      "text": "Likely comms loss at Wind Farm (simulated) (Site 3)",
+      "since_s": 6
+    }
+  ],
+  "recommendations": [
+    {
+      "priority": 1,
+      "asset_id": "BIO-01",
+      "text": "Dispatch maintenance to Site 5. Estimated loss 1070.0 kW."
+    },
+    {
+      "priority": 1,
+      "asset_id": "WIND-01",
+      "text": "Check the data link at Site 3 first. Output unknown (estimate 1677 to 2258 kW). Do not dispatch a crew until confirmed."
+    },
+    {
+      "priority": 3,
+      "asset_id": "FLEET",
+      "text": "Decision support only. This system does not control equipment."
+    }
+  ],
+  "outlook": [],
+  "ingest": {
+    "received": 18234,
+    "duplicates_dropped": 20,
+    "backfilled": 60,
+    "unknown_asset": 0
+  }
+}
