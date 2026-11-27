@@ -5,9 +5,9 @@
 #include <Adafruit_INA219.h>
 #include <time.h>
 
-const char* SSID = "HOTSPOT_NAME";
-const char* PASS = "HOTSPOT_PASS";
-const char* URL  = "http://192.168.43.10:8000/ingest";   // laptop LAN IP, plain HTTP (disclose)
+const char* SSID = "afnanahamed_";
+const char* PASS = "#1234567";
+const char* URL  = "http://10.85.54.134:8000/ingest";   // laptop LAN IP, plain HTTP (disclose)
 const int RING = 600, BATCH = 50, LED_G = 25, LED_R = 26;
 
 struct Rd { uint32_t seq; int64_t ts; float mw, v, i; };
