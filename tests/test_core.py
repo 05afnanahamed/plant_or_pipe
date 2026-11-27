@@ -12,7 +12,7 @@ from server.main import create_app
 @pytest.fixture()
 def client(tmp_path):
     db_file = str(tmp_path / "test_readings.db")
-    app = create_app(db_path=db_file)
+    app = create_app(db_path=db_file, enable_fault_injection=True)
     return TestClient(app)
 
 
@@ -214,3 +214,60 @@ def test_t9_replay_gap():
     })
     # 10:30 falls inside a 60-minute gap (> 1200 s) -> must return None, never 0
     assert obj._sample_value(datetime(2020, 5, 18, 10, 30, 0)) is None
+
+
+def test_idle_ratio_is_none(tmp_path):
+    from server.fleet import FleetEngine
+    from server.db import ReadingsDB
+    from server.main import load_registry
+    reg = load_registry()
+    db = ReadingsDB(db_path=str(tmp_path / "idle.db"))
+    eng = FleetEngine(reg, db)
+    now = int(time.time() * 1000)
+    eng.on_accept("gw-sol", "SOL-01", 0, now, now, 0.0, "kW", "SIMULATED", "good", {}, False)
+    eng.runtimes["SOL-01"].r_last = 1.0
+    eng.runtimes["SOL-01"].actuals.clear()
+    eng.runtimes["SOL-01"].expecteds.clear()
+    eng.runtimes["SOL-01"].actuals.append(0.0)
+    eng.runtimes["SOL-01"].expecteds.append(1.0)
+    st = eng.build_state(now_ms=now, advance=False)
+    sol = next(x for x in st["assets"] if x["asset_id"] == "SOL-01")
+    assert sol["status"] == "IDLE"
+    assert sol["ratio"] is None
+
+
+def test_alert_sorted_by_severity_then_recency():
+    from server.alerts import AlertTracker
+    tr = AlertTracker(confirm_n=1)
+    tr.update({"asset_id": "BIO-01", "name": "Bio", "site": "S5", "status": "PLANT_FAULT", "cause": "plant", "expected_kw": 1500.0, "last": {"value_kw": 0.0}}, 1000)
+    tr.update({"asset_id": "WIND-01", "name": "Wind", "site": "S3", "status": "LIKELY_COMMS", "cause": "comms"}, 2000)
+    alerts = tr.get_alerts(3000)
+    assert len(alerts) == 2
+    assert alerts[0]["severity"] == "critical"
+    assert alerts[0]["asset_id"] == "BIO-01"
+
+
+def test_future_timestamp_clamped(client):
+    now = int(time.time() * 1000)
+    future = now + 600_000
+    r = client.post("/ingest", json={
+        "gateway_id": "gw-hydro-01",
+        "boot_id": "b1",
+        "readings": [{"asset_id": "HYDRO-01", "seq": 0, "ts": future, "value": 800.0, "unit": "kW", "tag": "SIMULATED", "q": "good"}],
+    })
+    assert r.status_code == 200
+    st = client.get("/api/state").json()
+    hydro = next(x for x in st["assets"] if x["asset_id"] == "HYDRO-01")
+    assert hydro["last"]["ts"] <= int(time.time() * 1000) + 6000
+
+
+def test_security_gates(tmp_path, monkeypatch):
+    app_closed = create_app(db_path=str(tmp_path / "sec.db"), enable_fault_injection=False)
+    c = TestClient(app_closed)
+    assert c.post("/api/inject", json={"asset_id": "WIND-01", "fault": "trip"}).status_code == 403
+
+    monkeypatch.setenv("INGEST_TOKEN", "secret123")
+    now = int(time.time() * 1000)
+    batch = {"gateway_id": "gw", "boot_id": "b", "readings": [{"asset_id": "HYDRO-01", "seq": 0, "ts": now, "value": 800.0, "unit": "kW", "tag": "SIMULATED", "q": "good"}]}
+    assert c.post("/ingest", json=batch).status_code == 401
+    assert c.post("/ingest", json=batch, headers={"X-Ingest-Token": "secret123"}).status_code == 200

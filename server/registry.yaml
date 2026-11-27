@@ -80,7 +80,7 @@ thresholds:
   min_expected_frac: 0.05
   underperf_ratio: 0.85
   fault_ratio: 0.60
-  window: 5
+  window: 1
   confirm_n: 3
   flatline_n: 10
 

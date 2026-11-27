@@ -67,7 +67,8 @@ class AlertTracker:
             item = dict(a)
             item["since_s"] = max(0, int((now_ms - a["ts"]) / 1000))
             out.append(item)
-        out.sort(key=lambda x: x["ts"], reverse=True)
+        sev_rank = {"critical": 0, "warn": 1}
+        out.sort(key=lambda x: (sev_rank.get(x.get("severity"), 2), -x["ts"]))
         return out[:10]
 
 

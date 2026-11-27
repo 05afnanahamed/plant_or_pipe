@@ -1,5 +1,5 @@
 """A2: Gateway SDK. Ring buffer, boot_id, per-asset seq, delete only after 200."""
-import time, uuid, requests
+import os, time, uuid, requests
 from collections import deque
 from itertools import islice
 
@@ -11,6 +11,7 @@ class Gateway:
         self.seq = {}
         self.link_up = True
         self.dup_test = False      # resend each batch once to prove dedupe
+        self.token = os.environ.get("INGEST_TOKEN", "")
 
     def emit(self, asset_id, value, unit, tag, q="good", extra=None, ts=None):
         s = self.seq.get(asset_id, 0); self.seq[asset_id] = s + 1
@@ -20,14 +21,15 @@ class Gateway:
 
     def flush(self):
         """Send oldest-first in batches. Returns True if buffer fully drained."""
+        headers = {"X-Ingest-Token": self.token} if self.token else {}
         while self.link_up and self.buf:
             chunk = list(islice(self.buf, self.batch))
             body = dict(gateway_id=self.id, boot_id=self.boot_id, readings=chunk)
             try:
-                r = requests.post(self.url + "/ingest", json=body, timeout=2)
+                r = requests.post(self.url + "/ingest", json=body, headers=headers, timeout=2)
                 if r.status_code != 200: return False
                 if self.dup_test:
-                    requests.post(self.url + "/ingest", json=body, timeout=2)
+                    requests.post(self.url + "/ingest", json=body, headers=headers, timeout=2)
             except requests.RequestException:
                 return False            # keep buffer, retry next tick
             for _ in chunk: self.buf.popleft()   # delete only after a 200

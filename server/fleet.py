@@ -151,7 +151,7 @@ class FleetEngine:
         exp_span = max(rt.recent_exps) - min(rt.recent_exps)
         return exp_span > 0.05 * ref_kw
 
-    def build_state(self, now_ms: Optional[int] = None) -> dict:
+    def build_state(self, now_ms: Optional[int] = None, advance: bool = True) -> dict:
         now_ms = now_ms or int(time.time() * 1000)
         sim_dt = sim_datetime(now_ms, self.clock_cfg)
         sim_hour = sim_dt.hour + sim_dt.minute / 60.0 + sim_dt.second / 3600.0
@@ -222,20 +222,21 @@ class FleetEngine:
                         "i_mA": rt.last_extra.get("i_mA"),
                         "tag": rt.last_tag,
                     }
-                    self.alerts.update(
-                        {
-                            "asset_id": aid,
-                            "name": a["name"],
-                            "site": a["site"],
-                            "unit": "mW",
-                            "status": status,
-                            "cause": cause,
-                            "ratio": bench_state["ratio"],
-                            "expected_kw": exp_now,
-                            "last": {"value_kw": rt.last_value or 0.0},
-                        },
-                        now_ms,
-                    )
+                    if advance:
+                        self.alerts.update(
+                            {
+                                "asset_id": aid,
+                                "name": a["name"],
+                                "site": a["site"],
+                                "unit": "mW",
+                                "status": status,
+                                "cause": cause,
+                                "ratio": bench_state["ratio"],
+                                "expected_kw": exp_now,
+                                "last": {"value_kw": rt.last_value or 0.0},
+                            },
+                            now_ms,
+                        )
                     continue
 
                 if rt.last_recv_ms is not None:
@@ -243,7 +244,8 @@ class FleetEngine:
 
                 est_obj = None
                 if trust in ("STALE", "OFFLINE", "SUSPECT"):
-                    self.silent_asset_seconds += 1
+                    if advance:
+                        self.silent_asset_seconds += 1
                     rng = estimate_range(exp_now, rt.r_last if rt.r_last is not None else 0.90)
                     if rng is not None:
                         lo, hi = round(rng[0], 1), round(rng[1], 1)
@@ -251,7 +253,8 @@ class FleetEngine:
                         est_lo_total += lo
                         est_hi_total += hi
                     unreported_assets.append(aid)
-                    self.unknown_asset_seconds += 1
+                    if advance:
+                        self.unknown_asset_seconds += 1
                 else:
                     val = rt.last_value or 0.0
                     confirmed_kw += val
@@ -278,7 +281,11 @@ class FleetEngine:
                     "ref_kw": a.get("ref_kw"),
                     "last": last_obj,
                     "expected_kw": round(exp_now, 1) if exp_now is not None else None,
-                    "ratio": round(r_now, 2) if r_now is not None else (round(rt.r_last, 2) if rt.r_last is not None else None),
+                    "ratio": (
+                        round(r_now, 2)
+                        if r_now is not None
+                        else (round(rt.r_last, 2) if trust in ("STALE", "OFFLINE") and rt.r_last is not None else None)
+                    ),
                     "cap_factor": cap_factor,
                     "availability_pct": avail_pct,
                     "trust": trust,
@@ -288,7 +295,8 @@ class FleetEngine:
                     "estimate": est_obj,
                 }
                 asset_states.append(st_obj)
-                self.alerts.update(st_obj, now_ms)
+                if advance:
+                    self.alerts.update(st_obj, now_ms)
 
             peak_kw = float(self.registry.get("demand", {}).get("peak_kw", 9000.0))
             dem_kw = demand_kw(sim_hour, peak_kw)

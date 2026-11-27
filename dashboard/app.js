@@ -6,36 +6,48 @@ if (SHOW_CONSOLE) {
   document.getElementById("console-drawer").classList.remove("hidden");
 }
 
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
 function tagClass(tag) {
   if (tag === "MEASURED") return "tag-measured";
   if (tag === "REPLAYED") return "tag-replayed";
   return "tag-simulated";
 }
 
-function statusChip(trust, status) {
-  if (status === "PLANT_FAULT") return `<span class="chip chip-bad">✕ PLANT FAULT</span>`;
-  if (status === "UNDERPERFORMING") return `<span class="chip chip-warn">▼ UNDERPERFORMING</span>`;
-  if (status === "LIKELY_COMMS") {
-    const icon = trust === "OFFLINE" ? "○" : "◐";
-    return `<span class="chip chip-warn">${icon} ${trust} · LIKELY COMMS</span>`;
-  }
-  if (status === "SUSPECT" || trust === "SUSPECT") return `<span class="chip chip-bad">▲ SUSPECT</span>`;
-  if (status === "IDLE") return `<span class="chip chip-idle">● IDLE</span>`;
-  return `<span class="chip chip-ok">● LIVE · HEALTHY</span>`;
+function pipeChip(trust) {
+  if (trust === "OFFLINE") return el("span", "chip chip-bad", "○ OFFLINE");
+  if (trust === "STALE") return el("span", "chip chip-warn", "◐ STALE");
+  if (trust === "SUSPECT") return el("span", "chip chip-warn", "▲ SUSPECT");
+  return el("span", "chip chip-ok", "● LIVE");
 }
 
-// Charts setup
-const fleetLabels = [];
-const fleetConfirmed = [];
-const fleetDemand = [];
+function plantChip(status) {
+  if (status === "PLANT_FAULT") return el("span", "chip chip-bad", "✕ PLANT FAULT");
+  if (status === "UNDERPERFORMING") return el("span", "chip chip-warn", "▼ UNDERPERF");
+  if (status === "LIKELY_COMMS") return el("span", "chip chip-warn", "LINK LOSS");
+  if (status === "SUSPECT") return el("span", "chip chip-bad", "CONFIRM ON SITE");
+  if (status === "IDLE") return el("span", "chip chip-idle", "IDLE");
+  return el("span", "chip chip-ok", "HEALTHY");
+}
+
+// Persist fleet chart history across refresh
+const saved = JSON.parse(sessionStorage.getItem("pop_fleet_hist") || "{}");
+const fleetLabels = Array.isArray(saved.labels) ? saved.labels : [];
+const fleetConfirmed = Array.isArray(saved.confirmed) ? saved.confirmed : [];
+const fleetDemand = Array.isArray(saved.demand) ? saved.demand : [];
 
 const fleetChart = new Chart(document.getElementById("chart-fleet"), {
   type: "line",
   data: {
     labels: fleetLabels,
     datasets: [
-      { label: "Confirmed (kW)", data: fleetConfirmed, borderColor: "#22c55e", tension: 0.2, spanGaps: false, pointRadius: 1 },
-      { label: "Demand (kW, SIMULATED)", data: fleetDemand, borderColor: "#f59e0b", borderDash: [5, 5], tension: 0.2, spanGaps: false, pointRadius: 0 },
+      { label: "Confirmed (kW)", data: fleetConfirmed, borderColor: "#a78bfa", tension: 0.2, spanGaps: false, pointRadius: 1 },
+      { label: "Demand (kW, SIMULATED)", data: fleetDemand, borderColor: "#e2e8f0", borderDash: [5, 5], tension: 0.2, spanGaps: false, pointRadius: 0 },
     ],
   },
   options: {
@@ -44,50 +56,8 @@ const fleetChart = new Chart(document.getElementById("chart-fleet"), {
       x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "#1e293b" } },
       y: { title: { display: true, text: "kW", color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "#334155" }, beginAtZero: true },
     },
-    plugins: { legend: { labels: { color: "#f8fafc" } } },
+    plugins: { legend: { labels: { color: "#f8fafc", boxWidth: 12 } } },
   },
-});
-
-const ratioThresholdsPlugin = {
-  id: "ratioThresholds",
-  afterDatasetsDraw(chart) {
-    const { ctx, chartArea, scales } = chart;
-    if (!chartArea || !scales.y) return;
-    const drawLine = (val, color, label) => {
-      const y = scales.y.getPixelForValue(val);
-      ctx.save();
-      ctx.beginPath();
-      ctx.setLineDash([5, 4]);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.5;
-      ctx.moveTo(chartArea.left, y);
-      ctx.lineTo(chartArea.right, y);
-      ctx.stroke();
-      ctx.fillStyle = color;
-      ctx.font = "11px system-ui, sans-serif";
-      ctx.fillText(label, chartArea.right - 68, y - 4);
-      ctx.restore();
-    };
-    drawLine(0.85, "#22c55e", "0.85 healthy");
-    drawLine(0.60, "#ef4444", "0.60 fault");
-  },
-};
-
-const ratioChart = new Chart(document.getElementById("chart-ratios"), {
-  type: "bar",
-  data: {
-    labels: [],
-    datasets: [{ label: "Performance Ratio", data: [], backgroundColor: [] }],
-  },
-  options: {
-    responsive: true, maintainAspectRatio: false, animation: false,
-    scales: {
-      x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
-      y: { min: 0, max: 1.2, title: { display: true, text: "Ratio", color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
-    },
-    plugins: { legend: { display: false } },
-  },
-  plugins: [ratioThresholdsPlugin],
 });
 
 const outlookChart = new Chart(document.getElementById("chart-outlook"), {
@@ -95,9 +65,9 @@ const outlookChart = new Chart(document.getElementById("chart-outlook"), {
   data: {
     labels: [],
     datasets: [
-      { label: "Firm (kW)", data: [], backgroundColor: "#38bdf8", stack: "gen" },
-      { label: "Variable (kW)", data: [], backgroundColor: "#22c55e", stack: "gen" },
-      { label: "Demand (kW, SIMULATED)", data: [], type: "line", borderColor: "#f59e0b", borderDash: [5, 5], tension: 0.2, pointRadius: 2 },
+      { label: "Firm (kW)", data: [], backgroundColor: "#60a5fa", stack: "gen" },
+      { label: "Variable (kW)", data: [], backgroundColor: "#a78bfa", stack: "gen" },
+      { label: "Demand (kW)", data: [], type: "line", borderColor: "#e2e8f0", borderDash: [5, 5], tension: 0.2, pointRadius: 2 },
     ],
   },
   options: {
@@ -110,23 +80,76 @@ const outlookChart = new Chart(document.getElementById("chart-outlook"), {
   },
 });
 
+const sparkCharts = {};
+function ensureSparkline(assetId) {
+  if (sparkCharts[assetId]) return sparkCharts[assetId];
+  const grid = document.getElementById("spark-grid");
+  const item = el("div", "spark-item");
+  const title = el("div", "spark-title");
+  const lbl = el("span", null, assetId);
+  const val = el("span", "num", "--");
+  title.append(lbl, val);
+  const wrap = el("div", "spark-canvas-wrap");
+  const canvas = document.createElement("canvas");
+  wrap.appendChild(canvas);
+  item.append(title, wrap);
+  grid.appendChild(item);
+
+  const chart = new Chart(canvas, {
+    type: "line",
+    data: { labels: [], datasets: [{ data: [], borderColor: "#a78bfa", borderWidth: 1.5, pointRadius: 0, spanGaps: false, tension: 0.15 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      scales: { x: { display: false }, y: { display: false, beginAtZero: true } },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    },
+  });
+  sparkCharts[assetId] = { chart, val };
+  return sparkCharts[assetId];
+}
+
+async function refreshSparklines(assets) {
+  if (USE_MOCK) return;
+  for (const a of assets) {
+    try {
+      const res = await fetch(`/api/history?asset_id=${encodeURIComponent(a.asset_id)}&seconds=60`);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const sp = ensureSparkline(a.asset_id);
+      const pts = data.series || [];
+      sp.chart.data.labels = pts.map((p) => p.ts);
+      sp.chart.data.datasets[0].data = pts.map((p) => p.value);
+      sp.chart.update("none");
+      const lastNonNull = [...pts].reverse().find((p) => p.value !== null);
+      sp.val.textContent = a.trust === "LIVE" && lastNonNull ? `${lastNonNull.value.toFixed(0)} kW` : "gap";
+    } catch (_) {}
+  }
+}
+
 let consoleBuilt = false;
 function buildConsole(assets, bench) {
   if (consoleBuilt) return;
   consoleBuilt = true;
   const grid = document.getElementById("console-grid");
+  grid.textContent = "";
   const list = [...assets, ...(bench ? [bench] : [])];
-  grid.innerHTML = list.map((a) => {
+  for (const a of list) {
+    const box = el("div", "console-asset");
+    box.appendChild(el("h3", null, a.asset_id));
+    const row = el("div", "btn-row");
     const isLimited = a.type === "solar" || a.asset_id === "BENCH-01";
     const faults = isLimited
       ? ["comms_cut", "comms_restore", "clear"]
       : ["trip", "derate", "stuck", "comms_cut", "comms_restore", "clear"];
-    const btns = faults.map((f) => {
+    for (const f of faults) {
       const cls = f === "clear" || f === "comms_restore" ? "btn-clear" : (f === "comms_cut" || f === "derate" ? "btn-warn" : "btn-bad");
-      return `<button class="btn ${cls}" onclick="injectFault('${a.asset_id}','${f}')">${f}</button>`;
-    }).join("");
-    return `<div class="console-asset"><h3>${a.asset_id}</h3><div class="btn-row">${btns}</div></div>`;
-  }).join("");
+      const btn = el("button", `btn ${cls}`, f);
+      btn.addEventListener("click", () => injectFault(a.asset_id, f));
+      row.appendChild(btn);
+    }
+    box.appendChild(row);
+    grid.appendChild(box);
+  }
 }
 
 async function injectFault(asset_id, fault) {
@@ -145,6 +168,15 @@ document.getElementById("btn-clear-all").addEventListener("click", async () => {
   }
 });
 
+document.getElementById("card-wrong").addEventListener("click", () => {
+  document.getElementById("alerts-section").scrollIntoView({ behavior: "smooth" });
+});
+
+function sortAssetsByProblem(assets) {
+  const rank = { PLANT_FAULT: 0, LIKELY_COMMS: 1, SUSPECT: 2, UNDERPERFORMING: 3, HEALTHY: 4, IDLE: 5 };
+  return [...assets].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
+}
+
 function render(s) {
   document.getElementById("sim-time").textContent = "Sim: " + s.sim_time.replace("T", " ");
 
@@ -157,44 +189,83 @@ function render(s) {
       : "All fleet assets reporting";
 
   const alerts = s.alerts || [];
+  const cardWrong = document.getElementById("card-wrong");
+  cardWrong.classList.remove("tint-warn", "tint-bad");
+  if (alerts.some((a) => a.severity === "critical")) cardWrong.classList.add("tint-bad");
+  else if (alerts.length > 0) cardWrong.classList.add("tint-warn");
+
   document.getElementById("hl-alerts-count").textContent = `${alerts.length} alert${alerts.length === 1 ? "" : "s"}`;
   document.getElementById("hl-worst-alert").textContent = alerts.length > 0 ? alerts[0].text : "All reporting assets normal.";
+
+  const cardFresh = document.getElementById("card-freshness");
+  cardFresh.classList.remove("tint-warn", "tint-bad");
+  if (f.health.offline > 0) cardFresh.classList.add("tint-bad");
+  else if (f.health.stale > 0) cardFresh.classList.add("tint-warn");
 
   document.getElementById("hl-max-age").textContent = `${f.max_age_s.toFixed(1)} s`;
   document.getElementById("hl-stale-count").textContent =
     `${f.health.stale} stale · ${f.health.offline} offline · ${f.health.suspect} suspect`;
 
-  // Assets table
+  // Assets table (problem assets sorted first)
   const tbody = document.getElementById("assets-tbody");
-  tbody.innerHTML = (s.assets || []).map((a) => {
+  tbody.textContent = "";
+  const sorted = sortAssetsByProblem(s.assets || []);
+  for (const a of sorted) {
+    const tr = document.createElement("tr");
     const isSilent = a.trust === "STALE" || a.trust === "OFFLINE";
-    const actualText = isSilent || !a.last ? `<span class="muted">unknown</span>` : `${a.last.value_kw.toFixed(1)} kW`;
-    const expText = a.expected_kw != null ? `${a.expected_kw.toFixed(1)} kW` : "--";
-    const r = a.ratio;
-    const rPct = r != null ? Math.min(100, Math.round(r * 100)) : 0;
-    const rColor = r == null ? "#64748b" : (r >= 0.85 ? "#22c55e" : (r >= 0.60 ? "#f59e0b" : "#ef4444"));
-    const estHtml = a.estimate
-      ? `<div class="est-box">${a.estimate.label}: ${a.estimate.lo_kw.toFixed(0)} to ${a.estimate.hi_kw.toFixed(0)} kW</div>`
-      : "";
-    return `
-      <tr>
-        <td>
-          <strong>${a.name}</strong> <span class="badge ${tagClass(a.tag)}">${a.tag}</span><br/>
-          <span class="muted">${a.asset_id} · ${a.site} · ${a.firmness}</span>
-        </td>
-        <td>${statusChip(a.trust, a.status)}</td>
-        <td>${actualText}</td>
-        <td>${expText}</td>
-        <td>
-          ${r != null ? r.toFixed(2) : "--"}
-          <div class="ratio-bar-bg"><div class="ratio-bar-fill" style="width:${rPct}%;background:${rColor}"></div></div>
-        </td>
-        <td>${a.availability_pct.toFixed(1)}%</td>
-        <td>${a.diagnosis}${estHtml}</td>
-      </tr>`;
-  }).join("");
 
-  // Bench card
+    // Asset + compact provenance dot
+    const tdName = document.createElement("td");
+    const dot = el("span", `prov-dot ${tagClass(a.tag)}`, a.tag[0]);
+    dot.title = `Source tag: ${a.tag}`;
+    const strong = el("strong", null, a.name);
+    const sub = el("div", "muted", `${a.asset_id} · ${a.site} · ${a.firmness}`);
+    tdName.append(dot, strong, sub);
+
+    // Pipe & Plant split chips
+    const tdPipe = document.createElement("td");
+    tdPipe.appendChild(pipeChip(a.trust));
+    const tdPlant = document.createElement("td");
+    tdPlant.appendChild(plantChip(a.status));
+
+    // Actual / Expected bar
+    const tdOut = el("td", "num");
+    const actualStr = isSilent || !a.last ? "unknown" : `${a.last.value_kw.toFixed(0)}`;
+    const expStr = a.expected_kw != null ? `${a.expected_kw.toFixed(0)} kW` : "--";
+    tdOut.appendChild(el("div", null, `${actualStr} / ${expStr}`));
+    if (a.ref_kw && a.expected_kw != null) {
+      const barWrap = el("div", "out-bar-wrap");
+      const actPct = (!isSilent && a.last) ? Math.min(100, Math.round((a.last.value_kw / a.ref_kw) * 100)) : 0;
+      const expPct = Math.min(100, Math.round((a.expected_kw / a.ref_kw) * 100));
+      const fill = el("div", "out-bar-fill");
+      fill.style.width = `${actPct}%`;
+      fill.style.background = a.status === "PLANT_FAULT" ? "#ef4444" : (a.status === "UNDERPERFORMING" ? "#f59e0b" : "#60a5fa");
+      const tick = el("div", "out-bar-tick");
+      tick.style.left = `${expPct}%`;
+      barWrap.append(fill, tick);
+      tdOut.appendChild(barWrap);
+    }
+
+    // Ratio (null -> "—")
+    const tdRatio = el("td", "num", a.ratio != null ? a.ratio.toFixed(2) : "—");
+    const tdAvail = el("td", "num", `${a.availability_pct.toFixed(0)}%`);
+
+    // Diagnosis only for problems or estimates
+    const tdDiag = document.createElement("td");
+    if (a.status === "HEALTHY" || a.status === "IDLE") {
+      tdDiag.appendChild(el("span", "muted", "—"));
+    } else {
+      tdDiag.appendChild(el("div", null, a.diagnosis));
+    }
+    if (a.estimate) {
+      tdDiag.appendChild(el("div", "est-box", `${a.estimate.label}: ${a.estimate.lo_kw.toFixed(0)} to ${a.estimate.hi_kw.toFixed(0)} kW`));
+    }
+
+    tr.append(tdName, tdPipe, tdPlant, tdOut, tdRatio, tdAvail, tdDiag);
+    tbody.appendChild(tr);
+  }
+
+  // Bench strip
   if (s.bench) {
     const b = s.bench;
     const bt = document.getElementById("bench-tag");
@@ -202,11 +273,12 @@ function render(s) {
     bt.className = "badge " + tagClass(b.tag);
     document.getElementById("bench-mw").textContent = b.value_mw != null ? `${b.value_mw.toFixed(1)} mW` : "unknown";
     document.getElementById("bench-nom").textContent = b.nominal_mw != null ? `${b.nominal_mw.toFixed(0)} mW` : "--";
-    document.getElementById("bench-ratio").textContent = b.ratio != null ? b.ratio.toFixed(2) : "--";
+    document.getElementById("bench-ratio").textContent = b.ratio != null ? b.ratio.toFixed(2) : "—";
     document.getElementById("bench-vi").textContent =
-      b.v_V != null && b.i_mA != null ? `${b.v_V.toFixed(2)} V / ${b.i_mA.toFixed(1)} mA` : "--";
-    document.getElementById("bench-status").innerHTML = statusChip(b.trust, b.status);
-    document.getElementById("bench-diag").textContent = b.diagnosis || "";
+      b.v_V != null && b.i_mA != null ? `${b.v_V.toFixed(2)} V / ${b.i_mA.toFixed(1)} mA` : "n/a (simulated source)";
+    const bSt = document.getElementById("bench-status");
+    bSt.textContent = "";
+    bSt.appendChild(plantChip(b.status));
   }
 
   // Decision panel
@@ -216,8 +288,14 @@ function render(s) {
   document.getElementById("dec-gap").textContent = `${f.gap_range_kw[0].toFixed(0)} to ${f.gap_range_kw[1].toFixed(0)} kW`;
   document.getElementById("dec-share").textContent = `${f.renewable_share_pct.toFixed(1)}%`;
 
-  document.getElementById("rec-list").innerHTML = (s.recommendations || [])
-    .map((r) => `<li><strong>[${r.asset_id}]</strong> ${r.text}</li>`).join("");
+  const recList = document.getElementById("rec-list");
+  recList.textContent = "";
+  for (const r of (s.recommendations || [])) {
+    const li = document.createElement("li");
+    li.appendChild(el("strong", null, `[${r.asset_id}] `));
+    li.appendChild(document.createTextNode(r.text));
+    recList.appendChild(li);
+  }
 
   // Ingest & alerts
   const ing = s.ingest || {};
@@ -227,32 +305,29 @@ function render(s) {
   document.getElementById("ing-unk").textContent = ing.unknown_asset ?? 0;
 
   const alertUl = document.getElementById("alert-list");
-  alertUl.innerHTML = alerts.length
-    ? alerts.map((al) => `<li class="sev-${al.severity}"><strong>${al.asset_id}</strong> (${al.since_s}s): ${al.text}</li>`).join("")
-    : `<li class="muted">No active alerts.</li>`;
+  alertUl.textContent = "";
+  if (alerts.length === 0) {
+    alertUl.appendChild(el("li", "muted", "No active alerts."));
+  } else {
+    for (const al of alerts) {
+      const li = el("li", `sev-${al.severity}`);
+      li.appendChild(el("strong", null, `${al.asset_id} (${al.since_s}s): `));
+      li.appendChild(document.createTextNode(al.text));
+      alertUl.appendChild(li);
+    }
+  }
 
-  // Update line chart (never plot 0 when all fleet assets are silent)
+  // Fleet chart (null when all unreported / zero reporting)
   const lbl = s.sim_time.slice(11, 16);
-  const allSilent = (s.assets || []).length > 0 && unrep.count === (s.assets || []).length && f.confirmed_kw === 0;
+  const allSilent = f.health.live === 0;
   fleetLabels.push(lbl);
   fleetConfirmed.push(allSilent ? null : f.confirmed_kw);
   fleetDemand.push(f.demand_kw);
   if (fleetLabels.length > 60) { fleetLabels.shift(); fleetConfirmed.shift(); fleetDemand.shift(); }
+  sessionStorage.setItem("pop_fleet_hist", JSON.stringify({ labels: fleetLabels, confirmed: fleetConfirmed, demand: fleetDemand }));
   fleetChart.update("none");
 
-  // Update ratio bar chart
-  ratioChart.data.labels = (s.assets || []).map((a) => a.asset_id);
-  ratioChart.data.datasets[0].data = (s.assets || []).map((a) => a.ratio ?? 0);
-  ratioChart.data.datasets[0].backgroundColor = (s.assets || []).map((a) => {
-    if (a.trust === "STALE" || a.trust === "OFFLINE") return "#64748b";
-    if (a.ratio == null) return "#475569";
-    if (a.ratio >= 0.85) return "#22c55e";
-    if (a.ratio >= 0.60) return "#f59e0b";
-    return "#ef4444";
-  });
-  ratioChart.update("none");
-
-  // Update 6-hour outlook chart
+  // 6h outlook chart
   const ol = s.outlook || [];
   if (ol.length > 0) {
     outlookChart.data.labels = ol.map((p) => `+${p.offset_h}h`);
@@ -265,12 +340,35 @@ function render(s) {
   if (SHOW_CONSOLE) buildConsole(s.assets || [], s.bench);
 }
 
+let lastOkMs = Date.now();
+let failCount = 0;
+let tickCounter = 0;
+
+setInterval(() => {
+  const ageS = Math.floor((Date.now() - lastOkMs) / 1000);
+  document.getElementById("pulse-text").textContent = `updated ${ageS}s ago`;
+  document.getElementById("disconnect-age").textContent = String(ageS);
+}, 1000);
+
 async function poll() {
   try {
     const url = USE_MOCK ? "/api/state?mock=1" : "/api/state";
     const res = await fetch(url);
-    if (res.ok) render(await res.json());
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    failCount = 0;
+    lastOkMs = Date.now();
+    document.getElementById("disconnect-banner").classList.add("hidden");
+    document.querySelector(".pulse-dot").classList.remove("stale");
+    render(data);
+    tickCounter += 1;
+    if (tickCounter % 3 === 1) refreshSparklines(data.assets || []);
   } catch (e) {
+    failCount += 1;
+    if (failCount >= 2) {
+      document.getElementById("disconnect-banner").classList.remove("hidden");
+      document.querySelector(".pulse-dot").classList.add("stale");
+    }
     console.warn("poll error:", e);
   }
 }

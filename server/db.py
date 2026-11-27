@@ -59,6 +59,9 @@ class ReadingsDB:
                     unk += 1
                     continue
                 ts = r.ts if r.ts > 0 else now
+                # Clamp future timestamps so a skewed gateway clock cannot freeze an asset
+                if ts > now + 5000:
+                    ts = now
                 q = r.q if r.ts > 0 else "suspect"
                 bf = 1 if (now - ts) > 3000 else 0
                 cur = self.conn.execute(
@@ -123,3 +126,11 @@ class ReadingsDB:
         with self.lock:
             row = self.conn.execute("SELECT COUNT(*) FROM readings").fetchone()
             return int(row[0]) if row else 0
+
+    def prune_old(self, max_age_ms: int = 3_600_000) -> int:
+        """Delete readings older than max_age_ms to bound SQLite growth."""
+        cutoff = int(time.time() * 1000) - max_age_ms
+        with self.lock:
+            cur = self.conn.execute("DELETE FROM readings WHERE recv_ms < ?", (cutoff,))
+            self.conn.commit()
+            return int(cur.rowcount or 0)

@@ -4,10 +4,10 @@ from contextlib import asynccontextmanager
 import json
 import os
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import yaml
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -50,12 +50,21 @@ def load_registry(path: str = REGISTRY_PATH) -> dict:
         return yaml.safe_load(f)
 
 
-def create_app(db_path: str = DB_PATH, registry_path: str = REGISTRY_PATH) -> FastAPI:
+def create_app(
+    db_path: str = DB_PATH,
+    registry_path: str = REGISTRY_PATH,
+    enable_fault_injection: Optional[bool] = None,
+) -> FastAPI:
     registry = load_registry(registry_path)
     known_assets = {a["id"] for a in registry["assets"]}
     db = ReadingsDB(db_path=db_path)
     weather = WeatherFeed(data_dir=os.path.join(BASE_DIR, "data"))
     engine = FleetEngine(registry=registry, db=db, weather_feed=weather)
+    fault_inj_enabled = (
+        enable_fault_injection
+        if enable_fault_injection is not None
+        else os.environ.get("ENABLE_FAULT_INJECTION", "0") == "1"
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -77,12 +86,19 @@ def create_app(db_path: str = DB_PATH, registry_path: str = REGISTRY_PATH) -> Fa
     app.state.cached_state = engine.build_state()
 
     async def _state_loop():
+        ticks = 0
         while True:
-            app.state.cached_state = engine.build_state()
+            app.state.cached_state = engine.build_state(advance=True)
+            ticks += 1
+            if ticks % 60 == 0:
+                db.prune_old()
             await asyncio.sleep(1.0)
 
     @app.post("/ingest")
-    def ingest(batch: IngestBatch):
+    def ingest(batch: IngestBatch, x_ingest_token: Optional[str] = Header(default=None)):
+        expected_token = os.environ.get("INGEST_TOKEN")
+        if expected_token and x_ingest_token != expected_token:
+            raise HTTPException(status_code=401, detail="Invalid or missing X-Ingest-Token")
         return db.store_batch(
             batch.gateway_id,
             batch.boot_id,
@@ -106,7 +122,7 @@ def create_app(db_path: str = DB_PATH, registry_path: str = REGISTRY_PATH) -> Fa
                 return json.load(f)
         if app.state.loop_active:
             return app.state.cached_state
-        return engine.build_state()
+        return engine.build_state(advance=False)
 
     @app.get("/api/history")
     def get_history(asset_id: str = Query(...), seconds: int = Query(600, ge=1, le=3600)):
@@ -116,6 +132,8 @@ def create_app(db_path: str = DB_PATH, registry_path: str = REGISTRY_PATH) -> Fa
 
     @app.post("/api/inject")
     def inject_fault(body: InjectBody):
+        if not fault_inj_enabled:
+            raise HTTPException(status_code=403, detail="Fault injection disabled (set ENABLE_FAULT_INJECTION=1)")
         valid_faults = {"trip", "derate", "stuck", "comms_cut", "comms_restore", "clear"}
         if body.asset_id not in known_assets:
             raise HTTPException(status_code=404, detail=f"Unknown asset_id: {body.asset_id}")

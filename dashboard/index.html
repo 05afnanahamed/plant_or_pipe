@@ -8,18 +8,18 @@
   <script src="/vendor/chart.min.js"></script>
 </head>
 <body>
+  <div id="disconnect-banner" class="disconnect-banner hidden">
+    Dashboard disconnected — last update <span id="disconnect-age">0</span> s ago
+  </div>
+
   <header class="topbar">
     <div class="brand">
       <h1>Plant or Pipe?</h1>
       <span class="subtitle">Integrated Monitoring of Renewable Energy Generation</span>
     </div>
     <div class="meta">
+      <span class="pill" id="live-pulse"><span class="pulse-dot"></span> <span id="pulse-text">updated 0s ago</span></span>
       <span class="pill" id="sim-time">Sim: --</span>
-      <span class="legend">
-        <span class="badge tag-measured">MEASURED</span>
-        <span class="badge tag-replayed">REPLAYED</span>
-        <span class="badge tag-simulated">SIMULATED</span>
-      </span>
       <span class="pill pill-note">Decision support only · No remote control</span>
     </div>
   </header>
@@ -29,39 +29,39 @@
     <section class="headlines">
       <article class="card headline-card" id="card-generating">
         <div class="card-label">1. GENERATING NOW</div>
-        <div class="headline-value" id="hl-confirmed">-- kW</div>
+        <div class="headline-value num" id="hl-confirmed">-- kW</div>
         <div class="headline-sub" id="hl-unreported">Unreported: --</div>
       </article>
-      <article class="card headline-card" id="card-wrong">
+      <article class="card headline-card clickable" id="card-wrong" title="Jump to Active Alerts">
         <div class="card-label">2. IS ANYTHING WRONG?</div>
-        <div class="headline-value" id="hl-alerts-count">0 alerts</div>
+        <div class="headline-value num" id="hl-alerts-count">0 alerts</div>
         <div class="headline-sub" id="hl-worst-alert">All reporting assets normal.</div>
       </article>
       <article class="card headline-card" id="card-freshness">
         <div class="card-label">3. DATA FRESHNESS</div>
-        <div class="headline-value" id="hl-max-age">-- s</div>
-        <div class="headline-sub" id="hl-stale-count">0 stale / 0 offline</div>
+        <div class="headline-value num" id="hl-max-age">-- s</div>
+        <div class="headline-sub" id="hl-stale-count">0 stale · 0 offline</div>
       </article>
     </section>
 
-    <!-- Fleet Assets Table + Bench Card -->
+    <!-- Fleet Assets Table + Active Alerts (Right Column) -->
     <section class="grid-main">
       <div class="card">
         <div class="section-header">
-          <h2>Fleet Assets (Expected-Output Comparison)</h2>
+          <h2>Fleet Assets — Pipe vs. Plant Status</h2>
           <span class="muted">Missing data is never shown or summed as zero</span>
         </div>
         <div class="table-wrap">
           <table class="asset-table">
             <thead>
               <tr>
-                <th>Asset &amp; Tag</th>
-                <th>Trust / Status</th>
-                <th>Actual (kW)</th>
-                <th>Expected (kW)</th>
-                <th>Perf. Ratio</th>
-                <th>Data Avail.</th>
-                <th>Diagnosis &amp; Estimate</th>
+                <th>Asset</th>
+                <th>Pipe (Link)</th>
+                <th>Plant (Health)</th>
+                <th class="num">Actual / Expected</th>
+                <th class="num">Ratio</th>
+                <th class="num">Avail.</th>
+                <th>Diagnosis / Estimate</th>
               </tr>
             </thead>
             <tbody id="assets-tbody"></tbody>
@@ -69,85 +69,83 @@
         </div>
       </div>
 
-      <aside class="card bench-card" id="bench-card">
+      <aside class="card" id="alerts-section">
         <div class="section-header">
-          <h2>Edge Node (Bench Source)</h2>
-          <span class="badge tag-measured" id="bench-tag">MEASURED</span>
+          <h2>Active Alerts &amp; Ingest</h2>
         </div>
-        <p class="bench-disclaimer">Bench source (USB power bank + resistors), NOT a renewable plant. Excluded from fleet kW total.</p>
-        <div class="bench-metrics">
-          <div><span class="muted">Power</span><strong id="bench-mw">-- mW</strong></div>
-          <div><span class="muted">Nominal</span><strong id="bench-nom">-- mW</strong></div>
-          <div><span class="muted">Ratio</span><strong id="bench-ratio">--</strong></div>
-          <div><span class="muted">Bus V / I</span><strong id="bench-vi">-- V / -- mA</strong></div>
+        <div class="ingest-strip">
+          <span>Received: <strong class="num" id="ing-recv">0</strong></span>
+          <span>Backfilled: <strong class="num" id="ing-bf">0</strong></span>
+          <span>Duplicates dropped: <strong class="num" id="ing-dup">0</strong></span>
+          <span>Unknown: <strong class="num" id="ing-unk">0</strong></span>
         </div>
-        <div class="bench-status" id="bench-status">● LIVE · HEALTHY</div>
-        <p class="muted" id="bench-diag">--</p>
+        <ul class="alert-list" id="alert-list">
+          <li class="muted">No active alerts.</li>
+        </ul>
       </aside>
     </section>
 
-    <!-- Charts Row -->
+    <!-- Slim Edge Node Strip -->
+    <section class="card bench-strip" id="bench-card">
+      <div class="bench-left">
+        <strong>Edge Node (BENCH-01)</strong>
+        <span class="badge tag-measured" id="bench-tag">MEASURED</span>
+        <span class="muted">Bench load (not a renewable plant · excluded from fleet kW)</span>
+      </div>
+      <div class="bench-stats">
+        <span>Power: <strong class="num" id="bench-mw">-- mW</strong></span>
+        <span>Nominal: <strong class="num" id="bench-nom">-- mW</strong></span>
+        <span>Ratio: <strong class="num" id="bench-ratio">--</strong></span>
+        <span>Bus V / I: <strong class="num" id="bench-vi">--</strong></span>
+        <span id="bench-status">● LIVE · HEALTHY</span>
+      </div>
+    </section>
+
+    <!-- Charts Row: Fleet Output, 60s Sparklines (/api/history), 6h Outlook -->
     <section class="charts-row">
       <div class="card chart-card">
         <div class="section-header">
           <h2>Fleet Confirmed Output vs Demand (kW)</h2>
-          <span class="muted">Gaps shown as breaks (spanGaps: false)</span>
+          <span class="muted">Gaps shown as breaks</span>
         </div>
         <div class="chart-box"><canvas id="chart-fleet"></canvas></div>
       </div>
       <div class="card chart-card">
         <div class="section-header">
-          <h2>Performance Ratio by Asset</h2>
-          <span class="muted">Healthy ≥ 0.85 · Fault &lt; 0.60</span>
+          <h2>Per-Asset 60s History (/api/history)</h2>
+          <span class="muted">Null gaps preserved</span>
         </div>
-        <div class="chart-box"><canvas id="chart-ratios"></canvas></div>
+        <div class="spark-grid" id="spark-grid"></div>
       </div>
       <div class="card chart-card">
         <div class="section-header">
           <h2>6-Hour Outlook (kW)</h2>
-          <span class="muted">Oracle weather (prototype stand-in)</span>
+          <span class="muted" id="outlook-label">Oracle weather stand-in</span>
         </div>
         <div class="chart-box"><canvas id="chart-outlook"></canvas></div>
       </div>
     </section>
 
-    <!-- Decision Panel & Alerts/Ingest -->
-    <section class="grid-bottom">
-      <div class="card">
-        <div class="section-header">
-          <h2>Availability &amp; Decision Support</h2>
-          <span class="badge tag-simulated">Demand: SIMULATED</span>
-        </div>
-        <div class="split-stats">
-          <div><span class="muted">Firm (Hydro+Bio)</span><strong id="dec-firm">-- kW</strong></div>
-          <div><span class="muted">Variable (Solar+Wind)</span><strong id="dec-var">-- kW</strong></div>
-          <div><span class="muted">Demand</span><strong id="dec-demand">-- kW</strong></div>
-          <div><span class="muted">Gap Range</span><strong id="dec-gap">-- kW</strong></div>
-          <div><span class="muted">Confirmed Share</span><strong id="dec-share">-- %</strong></div>
-        </div>
-        <ul class="rec-list" id="rec-list"></ul>
+    <!-- Decision Panel -->
+    <section class="card">
+      <div class="section-header">
+        <h2>Availability &amp; Decision Support</h2>
+        <span class="muted">Demand model: SIMULATED</span>
       </div>
-
-      <div class="card">
-        <div class="section-header">
-          <h2>Active Alerts &amp; Ingest Resilience</h2>
-        </div>
-        <div class="ingest-strip">
-          <span>Received: <strong id="ing-recv">0</strong></span>
-          <span>Backfilled: <strong id="ing-bf">0</strong></span>
-          <span>Duplicates dropped: <strong id="ing-dup">0</strong></span>
-          <span>Unknown: <strong id="ing-unk">0</strong></span>
-        </div>
-        <ul class="alert-list" id="alert-list">
-          <li class="muted">No active alerts.</li>
-        </ul>
+      <div class="split-stats">
+        <div><span class="muted">Firm (Hydro+Bio)</span><strong class="num" id="dec-firm">-- kW</strong></div>
+        <div><span class="muted">Variable (Solar+Wind)</span><strong class="num" id="dec-var">-- kW</strong></div>
+        <div><span class="muted">Demand</span><strong class="num" id="dec-demand">-- kW</strong></div>
+        <div><span class="muted">Gap Range</span><strong class="num" id="dec-gap">-- kW</strong></div>
+        <div><span class="muted">Confirmed Share</span><strong class="num" id="dec-share">-- %</strong></div>
       </div>
+      <ul class="rec-list" id="rec-list"></ul>
     </section>
 
     <!-- Hidden Fault Console (?console=1) -->
     <section class="card console-drawer hidden" id="console-drawer">
       <div class="section-header">
-        <h2>Fault Injection Console (Demo / Testing)</h2>
+        <h2>Fault Injection Console (Demo / Testing · Requires ENABLE_FAULT_INJECTION=1)</h2>
         <button class="btn btn-clear" id="btn-clear-all">Clear All Faults</button>
       </div>
       <div class="console-grid" id="console-grid"></div>
@@ -155,11 +153,13 @@
   </main>
 
   <footer class="footer">
-    <strong>Provenance &amp; Honesty:</strong>
-    SOL-01/02 = Kaggle Solar Power Generation Data (REPLAYED if CSV present, else SIMULATED fallback) ·
-    WIND-01, HYDRO-01, BIO-01, Demand = deterministic physics/shape models (SIMULATED) ·
-    BENCH-01 = ESP32 + INA219 bench load (MEASURED, or SIMULATED fallback) ·
-    Charts rendered offline with vendored Chart.js v4.
+    <div class="legend-inline">
+      <strong>Data Provenance:</strong>
+      <span class="badge tag-measured">MEASURED</span> ESP32 + INA219 bench load ·
+      <span class="badge tag-replayed">REPLAYED</span> Kaggle Solar Power Generation Data ·
+      <span class="badge tag-simulated">SIMULATED</span> Physics / shape models &amp; fallback
+    </div>
+    <div>Charts rendered offline with vendored Chart.js v4. Monitoring &amp; decision support only.</div>
   </footer>
 
   <script src="/app.js"></script>

@@ -1,7 +1,7 @@
 """C4: Solar replay gateway (preserves real telemetry gaps; falls back to SIMULATED if CSV absent)."""
 import json
-import math
 import os
+import random
 import threading
 import time
 from datetime import datetime, timedelta
@@ -10,6 +10,7 @@ import pandas as pd
 import requests
 
 from gateway.sdk import Gateway
+from server.weather_feed import WeatherFeed, expected_for_asset
 
 
 class ReplaySolarAsset:
@@ -75,11 +76,11 @@ class ReplaySolarAsset:
             ac = float(r0["ac"]) * (1.0 - alpha) + float(r1["ac"]) * alpha
             return max(0.0, ac * self.scale)
 
-        # Synthetic clear-sky fallback (tagged SIMULATED)
-        h = sim_dt.hour + sim_dt.minute / 60.0
-        if h < 6.0 or h > 18.5:
+        # Synthetic clear-sky fallback (tagged SIMULATED) aligned with server expected_for_asset
+        exp = expected_for_asset(self.cfg, int(time.time() * 1000), self.clk, WeatherFeed())
+        if exp is None or exp <= 0:
             return 0.0
-        return round(self.cfg["ref_kw"] * 0.92 * max(0.0, math.sin(math.pi * (h - 6.0) / 12.5)), 2)
+        return round(exp * random.uniform(0.98, 1.02), 2)
 
     def tick(self):
         for c in self.gw.commands():
