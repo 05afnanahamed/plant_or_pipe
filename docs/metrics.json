@@ -1,0 +1,89 @@
+{
+  "server_url": "http://127.0.0.1:8000",
+  "note": "local network, prototype runs",
+  "detection_delay": {
+    "trip": {
+      "asset": "BIO-01",
+      "n": 10,
+      "misses": 0,
+      "delays_ms": [
+        2543,
+        1776,
+        2512,
+        1822,
+        3605,
+        1636,
+        2640,
+        2916,
+        2043,
+        2764
+      ],
+      "median_ms": 2527.5,
+      "worst_ms": 3605
+    },
+    "derate": {
+      "asset": "HYDRO-01",
+      "n": 10,
+      "misses": 0,
+      "delays_ms": [
+        1786,
+        1790,
+        1837,
+        1810,
+        1603,
+        1781,
+        1832,
+        2524,
+        1854,
+        1619
+      ],
+      "median_ms": 1800.0,
+      "worst_ms": 2524
+    },
+    "comms_cut": {
+      "asset": "HYDRO-01",
+      "n": 10,
+      "misses": 0,
+      "delays_ms": [
+        4885,
+        4951,
+        4835,
+        4740,
+        4956,
+        4985,
+        4755,
+        4966,
+        4970,
+        4911
+      ],
+      "median_ms": 4931.0,
+      "worst_ms": 4985
+    }
+  },
+  "server_metrics": {
+    "latency": {
+      "scope": "local network, non-backfilled readings",
+      "count": 1146,
+      "median_ms": 9.5,
+      "p95_ms": 29,
+      "worst_ms": 2998
+    },
+    "completeness_pct": {
+      "SOL-01": 100.0,
+      "SOL-02": 100.0,
+      "WIND-01": 100.0,
+      "HYDRO-01": 100.0,
+      "BIO-01": 100.0,
+      "BENCH-01": 100.0
+    },
+    "ingest": {
+      "received": 1171,
+      "duplicates_dropped": 0,
+      "backfilled": 25,
+      "unknown_asset": 0
+    },
+    "db_rows": 1246,
+    "unknown_shown_as_unknown_pct": 100.0,
+    "inject_count": 90
+  }
+}
