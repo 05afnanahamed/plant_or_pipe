@@ -231,10 +231,11 @@ function render(s) {
     ? alerts.map((al) => `<li class="sev-${al.severity}"><strong>${al.asset_id}</strong> (${al.since_s}s): ${al.text}</li>`).join("")
     : `<li class="muted">No active alerts.</li>`;
 
-  // Update line chart
+  // Update line chart (never plot 0 when all fleet assets are silent)
   const lbl = s.sim_time.slice(11, 16);
+  const allSilent = (s.assets || []).length > 0 && unrep.count === (s.assets || []).length && f.confirmed_kw === 0;
   fleetLabels.push(lbl);
-  fleetConfirmed.push(f.confirmed_kw);
+  fleetConfirmed.push(allSilent ? null : f.confirmed_kw);
   fleetDemand.push(f.demand_kw);
   if (fleetLabels.length > 60) { fleetLabels.shift(); fleetConfirmed.shift(); fleetDemand.shift(); }
   fleetChart.update("none");

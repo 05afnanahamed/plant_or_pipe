@@ -172,7 +172,14 @@
       "text": "Decision support only. This system does not control equipment."
     }
   ],
-  "outlook": [],
+  "outlook": [
+    {"offset_h": 1, "sim_time": "2020-05-18T16:10", "firm_kw": 1220.0, "variable_kw": 3650.0, "demand_kw": 6400.0, "label": "oracle weather, prototype stand-in"},
+    {"offset_h": 2, "sim_time": "2020-05-18T17:10", "firm_kw": 1220.0, "variable_kw": 2900.0, "demand_kw": 7100.0, "label": "oracle weather, prototype stand-in"},
+    {"offset_h": 3, "sim_time": "2020-05-18T18:10", "firm_kw": 1220.0, "variable_kw": 2150.0, "demand_kw": 8200.0, "label": "oracle weather, prototype stand-in"},
+    {"offset_h": 4, "sim_time": "2020-05-18T19:10", "firm_kw": 1220.0, "variable_kw": 1850.0, "demand_kw": 8800.0, "label": "oracle weather, prototype stand-in"},
+    {"offset_h": 5, "sim_time": "2020-05-18T20:10", "firm_kw": 1220.0, "variable_kw": 1700.0, "demand_kw": 8100.0, "label": "oracle weather, prototype stand-in"},
+    {"offset_h": 6, "sim_time": "2020-05-18T21:10", "firm_kw": 1220.0, "variable_kw": 1550.0, "demand_kw": 6900.0, "label": "oracle weather, prototype stand-in"}
+  ],
   "ingest": {
     "received": 18234,
     "duplicates_dropped": 20,

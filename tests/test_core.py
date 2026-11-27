@@ -190,3 +190,27 @@ def test_bench_alert_uses_mw_unit():
     assert len(alerts) == 1
     assert "mW" in alerts[0]["text"]
     assert "kW" not in alerts[0]["text"]
+
+
+# T9: Replay gap (missing inverters / >20min gap returns None, not 0)
+def test_t9_replay_gap():
+    from datetime import datetime
+    import pandas as pd
+    from gateway.replay_gateway import ReplaySolarAsset
+
+    cfg = {"id": "SOL-01", "ref_kw": 3000, "type": "solar", "tag": "REPLAYED"}
+    clk = {
+        "t0_ms": 1767000000000,
+        "sim_start": "2020-05-18T10:30:00",
+        "dataset_start": "2020-05-15T00:00:00",
+        "dataset_days": 34,
+        "speed": 300,
+    }
+    obj = ReplaySolarAsset(cfg, "http://127.0.0.1:9999", clk, data_dir="data")
+    obj.df = pd.DataFrame({
+        "DATE_TIME": [pd.Timestamp("2020-05-18 10:00:00"), pd.Timestamp("2020-05-18 11:00:00")],
+        "ac": [10000.0, 12000.0],
+        "n_inv": [22, 22],
+    })
+    # 10:30 falls inside a 60-minute gap (> 1200 s) -> must return None, never 0
+    assert obj._sample_value(datetime(2020, 5, 18, 10, 30, 0)) is None
