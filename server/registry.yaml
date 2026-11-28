@@ -69,7 +69,7 @@ assets:
     tag: MEASURED
     firmness: n/a
     ref_kw: null
-    nominal_mw: 900.0
+    nominal_mw: 1250
     interval_s: 1
     in_fleet_total: false
     clock: wall
