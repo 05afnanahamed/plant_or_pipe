@@ -39,9 +39,10 @@ class Gateway:
         return requests.get(self.url + "/api/clock", timeout=2).json()
 
     def commands(self):
+        headers = {"X-Ingest-Token": self.token} if self.token else {}
         try:
             j = requests.get(self.url + "/api/commands",
-                             params={"gateway_id": self.id}, timeout=2).json()
+                             params={"gateway_id": self.id}, headers=headers, timeout=2).json()
         except Exception:
             return []
         return j.get("commands", []) if isinstance(j, dict) else j
@@ -49,7 +50,8 @@ class Gateway:
     def heartbeat(self, asset_id):
         if not self.link_up:
             return
+        headers = {"X-Ingest-Token": self.token} if self.token else {}
         try:
-            requests.post(self.url + "/api/heartbeat", json={"gateway_id": self.id, "asset_id": asset_id, "ts": int(time.time() * 1000)}, timeout=1)
+            requests.post(self.url + "/api/heartbeat", json={"gateway_id": self.id, "asset_id": asset_id, "ts": int(time.time() * 1000)}, headers=headers, timeout=1)
         except Exception:
             pass

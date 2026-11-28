@@ -13,7 +13,7 @@
   </div>
 
   <div class="demo-banner" id="demo-banner">
-    <span>Demo mode: 4 of 5 fleet sources simulated · Monitoring &amp; decision support only</span>
+    <span id="demo-text">Monitoring &amp; decision support only</span>
     <span class="hw-chip" id="hw-chip" title="ESP32 + INA219 bench load (excluded from fleet MW)">Hardware link: --</span>
   </div>
 
@@ -83,6 +83,7 @@
         <h2>Fault Injection Console (?console=1 · Requires ENABLE_FAULT_INJECTION=1)</h2>
         <button class="btn btn-ok" id="btn-clear-all">Clear All Faults</button>
       </div>
+      <div id="console-msg" class="muted" style="margin-bottom:8px;"></div>
       <div class="console-grid" id="console-grid"></div>
     </section>
   </main>

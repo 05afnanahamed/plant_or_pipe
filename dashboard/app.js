@@ -124,8 +124,11 @@ function buildConsole(assets, bench) {
     const box = el("div", "console-asset");
     box.appendChild(el("h3", null, a.asset_id));
     const row = el("div", "btn-row");
-    const isLimited = a.type === "solar" || a.asset_id === "BENCH-01";
-    const faults = isLimited ? ["comms_cut", "comms_restore", "clear"] : ["trip", "derate", "stuck", "comms_cut", "comms_restore", "clear"];
+    const faults = a.asset_id === "BENCH-01"
+      ? ["comms_cut", "comms_restore", "clear"]
+      : (a.type === "solar"
+        ? ["meter_dead", "comms_cut", "comms_restore", "clear"]
+        : ["trip", "derate", "stuck", "meter_dead", "comms_cut", "comms_restore", "clear"]);
     for (const f of faults) {
       const cls = f === "clear" || f === "comms_restore" ? "btn-ok" : (f === "comms_cut" ? "btn-pipe" : "btn-plant");
       const btn = el("button", `btn ${cls}`, f);
@@ -138,10 +141,22 @@ function buildConsole(assets, bench) {
 }
 
 async function injectFault(asset_id, fault) {
-  await fetch("/api/inject", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ asset_id, fault }),
-  });
+  const msgEl = document.getElementById("console-msg");
+  try {
+    const res = await fetch("/api/inject", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ asset_id, fault }),
+    });
+    if (res.status === 403) {
+      if (msgEl) msgEl.textContent = "Fault injection disabled — restart server with ENABLE_FAULT_INJECTION=1";
+    } else if (!res.ok) {
+      if (msgEl) msgEl.textContent = `Fault injection error (HTTP ${res.status})`;
+    } else {
+      if (msgEl) msgEl.textContent = `Injected ${fault} on ${asset_id}`;
+    }
+  } catch (e) {
+    if (msgEl) msgEl.textContent = "Fault injection failed: server unreachable";
+  }
 }
 
 document.getElementById("btn-clear-all").addEventListener("click", async () => {
@@ -155,7 +170,7 @@ function verdictMeta(a) {
   if (a.status === "UNDERPERFORMING") return { cls: "pill-plant", card: "st-plant", bar: "#f97316", text: "PLANT: check output" };
   if (a.status === "LIKELY_COMMS") return { cls: "pill-pipe", card: "st-pipe", bar: "#38bdf8", text: "PIPE: call network" };
   if (a.status === "CANT_TELL" || a.status === "SUSPECT") return { cls: "pill-unk", card: "st-unk", bar: "#94a3b8", text: "?: confirm on site" };
-  if (a.status === "IDLE") return { cls: "pill-unk", card: "", bar: "#64748b", text: "IDLE (night)" };
+  if (a.status === "IDLE") return { cls: "pill-unk", card: "", bar: "#64748b", text: "IDLE (low resource)" };
   return { cls: "pill-ok", card: "", bar: "#22c55e", text: "OK" };
 }
 
@@ -164,6 +179,11 @@ function render(s) {
   const f = s.fleet;
   const assets = s.assets || [];
   const total = f.total_assets ?? assets.length;
+  const simCount = assets.filter((a) => a.tag === "SIMULATED").length;
+  document.getElementById("demo-text").textContent =
+    simCount > 0
+      ? `Demo mode: ${simCount} of ${total} fleet sources simulated · Monitoring & decision support only`
+      : `Live replay mode: ${total} fleet sources · Monitoring & decision support only`;
   const reporting = f.reporting_count ?? f.health.live;
 
   // Hero sentence (never 0 kW when 0 reporting!)

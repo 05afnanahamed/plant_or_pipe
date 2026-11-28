@@ -140,7 +140,7 @@ def create_app(
     def inject_fault(body: InjectBody):
         if not fault_inj_enabled:
             raise HTTPException(status_code=403, detail="Fault injection disabled (set ENABLE_FAULT_INJECTION=1)")
-        valid_faults = {"trip", "derate", "stuck", "comms_cut", "comms_restore", "clear"}
+        valid_faults = {"trip", "derate", "stuck", "meter_dead", "comms_cut", "comms_restore", "clear"}
         if body.asset_id not in known_assets:
             raise HTTPException(status_code=404, detail=f"Unknown asset_id: {body.asset_id}")
         if body.fault not in valid_faults:
@@ -148,11 +148,17 @@ def create_app(
         return engine.queue_command(body.asset_id, body.fault)
 
     @app.get("/api/commands")
-    def get_commands(gateway_id: str = Query(...)):
+    def get_commands(gateway_id: str = Query(...), x_ingest_token: Optional[str] = Header(default=None)):
+        expected_token = os.environ.get("INGEST_TOKEN")
+        if expected_token and x_ingest_token != expected_token:
+            raise HTTPException(status_code=401, detail="Invalid or missing X-Ingest-Token")
         return {"commands": engine.pop_commands(gateway_id)}
 
     @app.post("/api/heartbeat")
-    def post_heartbeat(body: HeartbeatBody):
+    def post_heartbeat(body: HeartbeatBody, x_ingest_token: Optional[str] = Header(default=None)):
+        expected_token = os.environ.get("INGEST_TOKEN")
+        if expected_token and x_ingest_token != expected_token:
+            raise HTTPException(status_code=401, detail="Invalid or missing X-Ingest-Token")
         if body.asset_id not in known_assets:
             raise HTTPException(status_code=404, detail=f"Unknown asset_id: {body.asset_id}")
         engine.record_heartbeat(body.gateway_id, body.asset_id)

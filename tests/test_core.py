@@ -313,3 +313,26 @@ def test_growing_estimate_band():
     lo5, hi5 = estimate_range(2000.0, 0.90, age_s=5.0)
     lo120, hi120 = estimate_range(2000.0, 0.90, age_s=120.0)
     assert (hi120 - lo120) > (hi5 - lo5)
+
+
+def test_tripped_firm_asset_not_recommended_for_headroom():
+    from server.alerts import build_recommendations
+    assets = [{
+        "asset_id": "HYDRO-01", "name": "Mini-Hydro", "site": "Site 4",
+        "firmness": "firm", "trust": "LIVE", "status": "PLANT_FAULT",
+        "expected_kw": 800.0, "last": {"value_kw": 0.0},
+    }]
+    fleet = {"gap_range_kw": [500.0, 700.0], "gap_confirmed_kw": 600.0}
+    reg_assets = [{"id": "HYDRO-01", "ref_kw": 800.0}]
+    recs = build_recommendations(assets, fleet, reg_assets)
+    assert not any("raising Mini-Hydro" in r["text"] for r in recs)
+
+
+def test_heartbeat_and_commands_token_auth(tmp_path, monkeypatch):
+    app = create_app(db_path=str(tmp_path / "hb_auth.db"), enable_fault_injection=True)
+    c = TestClient(app)
+    monkeypatch.setenv("INGEST_TOKEN", "tok999")
+    assert c.post("/api/heartbeat", json={"gateway_id": "gw", "asset_id": "WIND-01"}).status_code == 401
+    assert c.get("/api/commands?gateway_id=gw").status_code == 401
+    assert c.post("/api/heartbeat", json={"gateway_id": "gw", "asset_id": "WIND-01"}, headers={"X-Ingest-Token": "tok999"}).status_code == 200
+    assert c.get("/api/commands?gateway_id=gw", headers={"X-Ingest-Token": "tok999"}).status_code == 200

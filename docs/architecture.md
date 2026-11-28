@@ -29,7 +29,8 @@ flowchart LR
 ```
 
 ## Key Design Decisions
-1. **Monitoring & decision support only:** No remote control, dispatch, or switching.
-2. **Missing data is never zero:** `STALE` and `OFFLINE` assets are excluded from `confirmed_kw` and reported as a bounded `ESTIMATE, not measured` range. `/api/history` emits `null` for missing seconds.
-3. **Idempotent ingest:** Gateways buffer up to 600 readings in a ring buffer and only pop after HTTP `200`. Server deduplicates on `(asset_id, boot_id, seq)`.
-4. **Fair cross-source comparison:** Assets are compared by temperature/weather-normalized **Performance Ratio** (`actual / expected`), never raw kW.
+1. **Monitoring & decision support only:** No remote control, dispatch, or switching. `/api/inject` is gated behind `ENABLE_FAULT_INJECTION=1`, and `/ingest`, `/api/heartbeat`, and `/api/commands` support shared-token auth via `INGEST_TOKEN`.
+2. **Plant vs. Pipe with Heartbeat & `CANT_TELL`:** Gateways post `POST /api/heartbeat` separately from meter readings. Heartbeat alive + meter silent $\rightarrow$ `PLANT_FAULT` (`meter_dead`); heartbeat dead + prior normal output $\rightarrow$ `LIKELY_COMMS`; heartbeat dead + prior low output $\rightarrow$ `CANT_TELL` (confirm on site).
+3. **Missing data is never zero:** `STALE` and `OFFLINE` assets are excluded from `confirmed_kw` and reported as a growing `ESTIMATE, not measured` range. `/api/history` emits `null` for missing seconds.
+4. **Idempotent ingest:** Gateways buffer up to 600 readings in a ring buffer and only pop after HTTP `200`. Server deduplicates on `(asset_id, boot_id, seq)`.
+5. **Fair cross-source comparison:** Assets are compared by temperature/weather-normalized **Performance Ratio** (`actual / expected`), never raw kW.

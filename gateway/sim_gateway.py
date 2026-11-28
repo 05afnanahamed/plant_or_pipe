@@ -32,10 +32,13 @@ class SimAsset:
         if cmd == "comms_cut": self.gw.link_up = False
         elif cmd == "comms_restore": self.gw.link_up = True
         elif cmd == "clear": self.fault = "clear"; self.gw.link_up = True
-        elif cmd in ("trip", "derate", "stuck"): self.fault = cmd
+        elif cmd in ("trip", "derate", "stuck", "meter_dead"): self.fault = cmd
 
     def tick(self):
         for c in self.gw.commands(): self.apply(c.get("cmd") or c.get("fault"))
+        if self.fault == "meter_dead":
+            self.gw.heartbeat(self.a["id"])
+            return
         ts = int(time.time() * 1000)
         e = expected(self.a, self.clk, ts)
         if self.fault == "stuck":

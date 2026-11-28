@@ -23,6 +23,7 @@ class ReplaySolarAsset:
         self.df = None
         self.scale = 1.0
         self.tag = "REPLAYED"
+        self.fault = "clear"
 
         self._load_data(data_dir)
 
@@ -87,8 +88,17 @@ class ReplaySolarAsset:
             cmd = c.get("cmd") or c.get("fault")
             if cmd == "comms_cut":
                 self.gw.link_up = False
-            elif cmd in ("comms_restore", "clear"):
+            elif cmd == "comms_restore":
                 self.gw.link_up = True
+            elif cmd == "clear":
+                self.fault = "clear"
+                self.gw.link_up = True
+            elif cmd == "meter_dead":
+                self.fault = "meter_dead"
+
+        if self.fault == "meter_dead":
+            self.gw.heartbeat(self.aid)
+            return
 
         ts = int(time.time() * 1000)
         val = self._sample_value(self._sim_dt(ts))

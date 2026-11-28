@@ -118,7 +118,7 @@ def build_recommendations(assets: List[dict], fleet: dict, registry_assets: List
     if gap_range[0] > 0:
         # Deficit even at upper end of unreported estimate
         for a in assets:
-            if a["firmness"] == "firm" and a["trust"] == "LIVE" and a.get("last"):
+            if a["firmness"] == "firm" and a["trust"] == "LIVE" and a["status"] in ("HEALTHY", "IDLE") and a.get("last"):
                 ref_kw = cfg_by_id.get(a["asset_id"], {}).get("ref_kw") or 0.0
                 headroom = ref_kw - (a["last"]["value_kw"] or 0.0)
                 if headroom > 20.0:
