@@ -95,6 +95,7 @@ class ReplaySolarAsset:
         if val is not None:
             self.gw.emit(self.aid, round(val, 2), "kW", self.tag)
         self.gw.flush()
+        self.gw.heartbeat(self.aid)
 
     def loop(self):
         nxt = time.time()

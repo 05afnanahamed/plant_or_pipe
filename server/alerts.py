@@ -38,6 +38,8 @@ class AlertTracker:
                     text = f"Likely comms loss at {name} ({site})"
                 elif status == "UNDERPERFORMING":
                     text = f"Underperforming at {name} ({site}) (ratio {asset_state.get('ratio')})"
+                elif status == "CANT_TELL":
+                    text = f"Can't tell (plant vs pipe) at {name} ({site}) — confirm on site"
                 else:
                     text = f"Suspect data at {name} ({site})"
 
@@ -104,7 +106,7 @@ def build_recommendations(assets: List[dict], fleet: dict, registry_assets: List
                     "asset_id": aid,
                     "text": f"Check the data link at {site} first. Do not dispatch a crew until confirmed.",
                 })
-        elif st == "SUSPECT":
+        elif st in ("SUSPECT", "CANT_TELL"):
             recs.append({
                 "priority": 2,
                 "asset_id": aid,
@@ -112,6 +114,7 @@ def build_recommendations(assets: List[dict], fleet: dict, registry_assets: List
             })
 
     gap_range = fleet.get("gap_range_kw", [0.0, 0.0])
+    gap_conf = fleet.get("gap_confirmed_kw")
     if gap_range[0] > 0:
         # Deficit even at upper end of unreported estimate
         for a in assets:
@@ -124,8 +127,8 @@ def build_recommendations(assets: List[dict], fleet: dict, registry_assets: List
                         "asset_id": a["asset_id"],
                         "text": f"Operator may consider raising {a['name']} output by up to {headroom:.0f} kW if operationally possible.",
                     })
-    elif fleet.get("gap_confirmed_kw", 0.0) < -50.0:
-        surplus = abs(fleet["gap_confirmed_kw"])
+    elif gap_conf is not None and gap_conf < -50.0:
+        surplus = abs(gap_conf)
         recs.append({
             "priority": 3,
             "asset_id": "FLEET",

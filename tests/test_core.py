@@ -271,3 +271,45 @@ def test_security_gates(tmp_path, monkeypatch):
     batch = {"gateway_id": "gw", "boot_id": "b", "readings": [{"asset_id": "HYDRO-01", "seq": 0, "ts": now, "value": 800.0, "unit": "kW", "tag": "SIMULATED", "q": "good"}]}
     assert c.post("/ingest", json=batch).status_code == 401
     assert c.post("/ingest", json=batch, headers={"X-Ingest-Token": "secret123"}).status_code == 200
+
+
+def test_stuck_sensor_on_constant_hydro(tmp_path):
+    from server.fleet import FleetEngine
+    from server.db import ReadingsDB
+    from server.main import load_registry
+    reg = load_registry()
+    db = ReadingsDB(db_path=str(tmp_path / "stuck.db"))
+    eng = FleetEngine(reg, db)
+    now = int(time.time() * 1000)
+    for i in range(10):
+        eng.on_accept("gw-hydro", "HYDRO-01", i, now + i * 100, now + i * 100, 800.0, "kW", "SIMULATED", "good", {}, False)
+    st = eng.build_state(now_ms=now + 1000, advance=False)
+    hydro = next(x for x in st["assets"] if x["asset_id"] == "HYDRO-01")
+    assert hydro["trust"] == "SUSPECT"
+    assert hydro["status"] == "SUSPECT"
+
+
+def test_trip_then_cut_cant_tell():
+    from server.diagnose import classify
+    # Heartbeat also dead while output was already low -> CANT_TELL
+    trust, status, cause, _ = classify(8.0, None, 0.25, hb_age_s=8.0)
+    assert trust == "STALE"
+    assert status == "CANT_TELL"
+    assert cause == "ambiguous"
+    # Heartbeat alive while meter silent -> PLANT_FAULT
+    trust2, status2, cause2, _ = classify(8.0, None, 0.95, hb_age_s=1.0)
+    assert status2 == "PLANT_FAULT"
+    assert cause2 == "plant"
+
+
+def test_all_sites_silent_never_zero(client):
+    st = client.get("/api/state").json()
+    assert st["fleet"]["confirmed_kw"] is None
+    assert st["fleet"]["renewable_share_pct"] is None
+
+
+def test_growing_estimate_band():
+    from server.diagnose import estimate_range
+    lo5, hi5 = estimate_range(2000.0, 0.90, age_s=5.0)
+    lo120, hi120 = estimate_range(2000.0, 0.90, age_s=120.0)
+    assert (hi120 - lo120) > (hi5 - lo5)

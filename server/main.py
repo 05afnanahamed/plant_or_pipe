@@ -45,6 +45,12 @@ class InjectBody(BaseModel):
     fault: str
 
 
+class HeartbeatBody(BaseModel):
+    gateway_id: str
+    asset_id: str
+    ts: int = 0
+
+
 def load_registry(path: str = REGISTRY_PATH) -> dict:
     with open(path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
@@ -144,6 +150,13 @@ def create_app(
     @app.get("/api/commands")
     def get_commands(gateway_id: str = Query(...)):
         return {"commands": engine.pop_commands(gateway_id)}
+
+    @app.post("/api/heartbeat")
+    def post_heartbeat(body: HeartbeatBody):
+        if body.asset_id not in known_assets:
+            raise HTTPException(status_code=404, detail=f"Unknown asset_id: {body.asset_id}")
+        engine.record_heartbeat(body.gateway_id, body.asset_id)
+        return {"ok": True}
 
     @app.get("/api/metrics")
     def get_metrics():

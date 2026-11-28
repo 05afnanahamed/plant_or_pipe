@@ -1,4 +1,4 @@
-"""Pure diagnostic functions implementing Section 6.3 decision table (no I/O)."""
+"""Pure diagnostic functions implementing Section 6.3 decision table + heartbeat disambiguation (no I/O)."""
 
 CFG = {
     "stale_after_s": 5.0,
@@ -11,10 +11,7 @@ CFG = {
 
 
 def ratio(actuals, expecteds, ref_kw, cfg=CFG):
-    """Compute smoothed performance ratio over the last `window` fresh readings.
-
-    Returns None when mean expected < min_expected_frac * ref_kw (e.g. solar at night).
-    """
+    """Compute smoothed performance ratio over the last `window` fresh readings."""
     n = int(cfg.get("window", 5))
     a = list(actuals)[-n:]
     e = list(expecteds)[-n:]
@@ -28,7 +25,7 @@ def ratio(actuals, expecteds, ref_kw, cfg=CFG):
     return (sum(a) / len(a)) / me
 
 
-def classify(age_s, r_now, r_before_silence, q_last="good", flatline=False, cfg=CFG):
+def classify(age_s, r_now, r_before_silence, q_last="good", flatline=False, cfg=CFG, hb_age_s=None):
     """Classify asset trust, status, cause, and operator diagnosis text.
 
     Returns (trust, status, cause, text).
@@ -46,46 +43,56 @@ def classify(age_s, r_now, r_before_silence, q_last="good", flatline=False, cfg=
                 "SUSPECT",
                 "SUSPECT",
                 "data",
-                "Reading quality is doubtful. Verify on site or with a second source.",
+                "Sensor appears stuck or quality is suspect. Verify on site.",
             )
         if r_now is None:
             return (
                 trust,
                 "IDLE",
                 "none",
-                "Expected output is near zero (for example night).",
+                "Expected output is near zero (night/idle).",
             )
         if r_now >= cfg["underperf_ratio"]:
             return trust, "HEALTHY", "none", "Output is in line with expected."
         if r_now >= cfg["fault_ratio"]:
-            return trust, "UNDERPERFORMING", "plant", "Output is below expected."
+            return trust, "UNDERPERFORMING", "plant", "Output is below expected — check plant."
         return (
             trust,
             "PLANT_FAULT",
             "plant",
-            "Data is fresh but output is far below expected. Likely a plant problem.",
+            "Data is fresh but output is far below expected — send maintenance.",
+        )
+
+    # Silent meter: check gateway heartbeat if available
+    if hb_age_s is not None and hb_age_s <= cfg["stale_after_s"]:
+        return (
+            trust,
+            "PLANT_FAULT",
+            "plant",
+            f"Gateway heartbeat is alive, but meter stopped {age_s:.1f} s ago — send electrician.",
         )
 
     if r_before_silence is not None and r_before_silence < cfg["fault_ratio"]:
+        status = "CANT_TELL" if hb_age_s is not None else "SUSPECT"
         return (
             trust,
-            "SUSPECT",
+            status,
             "ambiguous",
-            "Data stopped while output was already low. Could be a trip or a link loss. Confirm on site.",
+            "Data stopped while output was already low. Can't tell if plant tripped or link failed — confirm on site.",
         )
     return (
         trust,
         "LIKELY_COMMS",
         "comms",
-        f"Data stopped {age_s:.1f} s ago while the last readings were normal. "
-        "Likely a communication problem, not a plant trip. Output unknown, not zero.",
+        f"Data stopped {age_s:.1f} s ago while last readings were normal — call network team. Output unknown, not zero.",
     )
 
 
-def estimate_range(expected_now, r_last):
-    """Compute bounded unreported output estimate (lo, hi) when telemetry is silent."""
+def estimate_range(expected_now, r_last, age_s=0.0):
+    """Compute bounded unreported output estimate (lo, hi) that widens with silence duration."""
     if expected_now is None or r_last is None:
         return None
-    lo = expected_now * max(0.0, r_last - 0.20)
-    hi = expected_now * min(1.05, r_last + 0.10)
+    extra = min(0.30, max(0.0, (age_s - 5.0) / 120.0) * 0.25)
+    lo = expected_now * max(0.0, r_last - 0.20 - extra)
+    hi = expected_now * min(1.10, r_last + 0.10 + extra * 0.5)
     return (lo, hi)

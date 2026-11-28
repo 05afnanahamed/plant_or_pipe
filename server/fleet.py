@@ -18,6 +18,7 @@ class AssetRuntime:
         self.gateway_id: Optional[str] = None
         self.last_ts_ms: Optional[int] = None
         self.last_recv_ms: Optional[int] = None
+        self.last_hb_ms: Optional[int] = None
         self.last_value: Optional[float] = None
         self.last_q: str = "good"
         self.last_tag: str = cfg.get("tag", "SIMULATED")
@@ -141,6 +142,14 @@ class FleetEngine:
             cmds = self.commands.pop(gateway_id, [])
             return cmds
 
+    def record_heartbeat(self, gateway_id: str, asset_id: str, recv_ms: Optional[int] = None):
+        now_ms = recv_ms or int(time.time() * 1000)
+        with self.lock:
+            rt = self.runtimes.get(asset_id)
+            if rt:
+                rt.gateway_id = gateway_id
+                rt.last_hb_ms = now_ms
+
     def _is_flatline(self, rt: AssetRuntime) -> bool:
         n = self.cfg["flatline_n"]
         if len(rt.recent_vals) < n or len(rt.recent_exps) < n:
@@ -148,8 +157,9 @@ class FleetEngine:
         if len(set(round(v, 4) for v in rt.recent_vals)) != 1:
             return False
         ref_kw = rt.cfg.get("ref_kw") or rt.cfg.get("nominal_mw") or 1000.0
-        exp_span = max(rt.recent_exps) - min(rt.recent_exps)
-        return exp_span > 0.05 * ref_kw
+        mean_exp = sum(rt.recent_exps) / len(rt.recent_exps)
+        # Constant-expected plants (hydro/biomass) and variable plants both flag exact 10-sample repeats when active
+        return mean_exp > 0.05 * ref_kw
 
     def build_state(self, now_ms: Optional[int] = None, advance: bool = True) -> dict:
         now_ms = now_ms or int(time.time() * 1000)
@@ -188,8 +198,13 @@ class FleetEngine:
                 ref = a.get("ref_kw") or a.get("nominal_mw")
                 r_now = ratio(rt.actuals, rt.expecteds, ref, self.cfg) if rt.actuals else None
                 flatline = self._is_flatline(rt)
+                hb_age_s = (
+                    max(0.0, (now_ms - rt.last_hb_ms) / 1000.0)
+                    if rt.last_hb_ms is not None
+                    else None
+                )
                 trust, status, cause, diag = classify(
-                    age_s, r_now, rt.r_last, q_last=rt.last_q, flatline=flatline, cfg=self.cfg
+                    age_s, r_now, rt.r_last, q_last=rt.last_q, flatline=flatline, cfg=self.cfg, hb_age_s=hb_age_s
                 )
 
                 if trust == "LIVE" and r_now is not None:
@@ -246,7 +261,7 @@ class FleetEngine:
                 if trust in ("STALE", "OFFLINE", "SUSPECT"):
                     if advance:
                         self.silent_asset_seconds += 1
-                    rng = estimate_range(exp_now, rt.r_last if rt.r_last is not None else 0.90)
+                    rng = estimate_range(exp_now, rt.r_last if rt.r_last is not None else 0.90, age_s=age_s)
                     if rng is not None:
                         lo, hi = round(rng[0], 1), round(rng[1], 1)
                         est_obj = {"lo_kw": lo, "hi_kw": hi, "label": "ESTIMATE, not measured"}
@@ -300,23 +315,27 @@ class FleetEngine:
 
             peak_kw = float(self.registry.get("demand", {}).get("peak_kw", 9000.0))
             dem_kw = demand_kw(sim_hour, peak_kw)
-            gap_conf = round(dem_kw - confirmed_kw, 1)
+            live_count = health["live"]
+            conf_out = round(confirmed_kw, 1) if live_count > 0 else None
+            gap_conf = round(dem_kw - confirmed_kw, 1) if live_count > 0 else None
             gap_rng = [
                 round(dem_kw - (confirmed_kw + est_hi_total), 1),
                 round(dem_kw - (confirmed_kw + est_lo_total), 1),
             ]
-            ren_share = round(100.0 * min(1.0, confirmed_kw / dem_kw), 1) if dem_kw > 0 else 0.0
+            ren_share = round(100.0 * min(1.0, confirmed_kw / dem_kw), 1) if (dem_kw > 0 and live_count > 0) else None
 
             fleet = {
-                "confirmed_kw": round(confirmed_kw, 1),
+                "confirmed_kw": conf_out,
+                "reporting_count": live_count,
+                "total_assets": len(asset_states),
                 "unreported": {
                     "count": len(unreported_assets),
                     "assets": unreported_assets,
                     "est_lo_kw": round(est_lo_total, 1),
                     "est_hi_kw": round(est_hi_total, 1),
                 },
-                "firm_kw": round(firm_kw, 1),
-                "variable_kw": round(variable_kw, 1),
+                "firm_kw": round(firm_kw, 1) if live_count > 0 else None,
+                "variable_kw": round(variable_kw, 1) if live_count > 0 else None,
                 "demand_kw": dem_kw,
                 "gap_confirmed_kw": gap_conf,
                 "gap_range_kw": gap_rng,

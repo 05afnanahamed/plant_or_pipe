@@ -46,6 +46,7 @@ class SimAsset:
         self.gw.emit(self.a["id"], round(v, 3), "mW" if self.bench else "kW",
                      "SIMULATED" if self.bench else self.a["tag"])   # fallback bench is never MEASURED
         self.gw.flush()
+        self.gw.heartbeat(self.a["id"])
 
     def loop(self):
         nxt = time.time()

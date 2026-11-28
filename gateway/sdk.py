@@ -45,3 +45,11 @@ class Gateway:
         except Exception:
             return []
         return j.get("commands", []) if isinstance(j, dict) else j
+
+    def heartbeat(self, asset_id):
+        if not self.link_up:
+            return
+        try:
+            requests.post(self.url + "/api/heartbeat", json={"gateway_id": self.id, "asset_id": asset_id, "ts": int(time.time() * 1000)}, timeout=1)
+        except Exception:
+            pass
