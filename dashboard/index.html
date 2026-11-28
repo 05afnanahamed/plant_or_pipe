@@ -1,96 +1,207 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Plant or Pipe? — Renewable Fleet Monitor</title>
+  <title>Plant or Pipe? — Integrated Renewable Monitoring</title>
   <link rel="stylesheet" href="/style.css" />
   <script src="/vendor/chart.min.js"></script>
 </head>
 <body>
-  <div id="disconnect-banner" class="disconnect-banner hidden">
-    Dashboard disconnected — last update <span id="disconnect-age">0</span>s ago
-  </div>
-
-  <div class="demo-banner" id="demo-banner">
-    <span id="demo-text">Monitoring &amp; decision support only</span>
-    <span class="hw-chip" id="hw-chip" title="ESP32 + INA219 bench load (excluded from fleet MW)">Hardware link: --</span>
+  <div id="disconnect-banner" class="disconnect-banner hidden" role="alert">
+    Dashboard disconnected — last update <span id="disconnect-age">0</span> s ago
   </div>
 
   <header class="topbar">
     <div class="brand">
-      <h1>Plant or Pipe?</h1>
-      <span class="pill" id="sim-time">Sim: --</span>
+      <div class="brand-logo" aria-hidden="true">⚡</div>
+      <div>
+        <h1>Plant or Pipe?</h1>
+        <span class="subtitle">Integrated Monitoring of Renewable Energy Generation</span>
+      </div>
     </div>
     <div class="meta">
       <span class="pill" id="live-pulse"><span class="pulse-dot"></span> <span id="pulse-text">updated 0s ago</span></span>
-      <span class="pill num" id="ingest-pill">Ingest: 0 ok · 0 backfill · 0 dup dropped</span>
+      <span class="pill" id="sim-time">Sim: --</span>
+      <span class="pill pill-note">Decision support only · No control</span>
+      <button class="theme-toggle" id="theme-toggle" type="button" title="Switch Light / Dark theme">☀️ Light</button>
     </div>
   </header>
 
   <main class="container">
-    <!-- Hero Sentence -->
-    <section class="card hero-card">
-      <div class="hero-main num" id="hero-headline">-- of 5 sites reporting.</div>
-      <div class="hero-sub" id="hero-sub">Waiting for telemetry...</div>
-      <div class="hero-counters">
-        <span class="counter-plant num" id="cnt-plant">0 plant problems</span>
-        <span class="muted">·</span>
-        <span class="counter-pipe num" id="cnt-pipe">0 connection problems</span>
-        <span class="muted">·</span>
-        <span class="muted num" id="cnt-share">Demand: -- · Confirmed share: --</span>
+    <!-- Hidden Fault Console (?console=1) docked near top for live demos -->
+    <section class="card console-drawer hidden" id="console-drawer">
+      <div class="section-header">
+        <h2>🎛️ Fault Injection Console (Demo / Testing · Requires ENABLE_FAULT_INJECTION=1)</h2>
+        <button class="btn btn-clear" id="btn-clear-all">Clear All Faults</button>
+      </div>
+      <div class="console-grid" id="console-grid"></div>
+    </section>
+
+    <!-- 3 Headline Cards (5-second rule) -->
+    <section class="headlines">
+      <article class="card card-3d headline-card" id="card-generating">
+        <div class="card-label">1. GENERATING NOW</div>
+        <div class="headline-value num" id="hl-confirmed">-- kW</div>
+        <div class="headline-sub" id="hl-unreported">Unreported: --</div>
+      </article>
+      <article class="card card-3d headline-card clickable" id="card-wrong" title="Jump to Active Alerts">
+        <div class="card-label">2. IS ANYTHING WRONG?</div>
+        <div class="headline-value num" id="hl-alerts-count">0 alerts</div>
+        <div class="headline-sub" id="hl-worst-alert">All reporting assets normal.</div>
+      </article>
+      <article class="card card-3d headline-card" id="card-freshness">
+        <div class="card-label">3. DATA FRESHNESS</div>
+        <div class="headline-value num" id="hl-max-age">-- s</div>
+        <div class="headline-sub" id="hl-stale-count">0 stale · 0 offline</div>
+      </article>
+    </section>
+
+    <!-- Live 3D-Styled Plant vs Pipe Topology Strip -->
+    <section class="card card-3d topology-card">
+      <div class="section-header">
+        <h2>Live Plant-vs-Pipe Topology</h2>
+        <span class="muted">Click any node or table row to inspect 600s history · Pipe break = comms loss · Node alert = plant fault</span>
+      </div>
+      <div class="topology-grid" id="topology-grid"></div>
+    </section>
+
+    <!-- View Tabs to keep everything scannable without endless scrolling -->
+    <nav class="view-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="overview" role="tab">Overview &amp; Alerts</button>
+      <button class="tab-btn" data-tab="charts" role="tab">Charts &amp; 6h Outlook</button>
+      <button class="tab-btn" data-tab="decision" role="tab">Availability &amp; Bench Node</button>
+    </nav>
+
+    <!-- TAB 1: Overview (Fleet Table + Active Alerts) -->
+    <section class="tab-panel active" id="tab-overview">
+      <div class="grid-main">
+        <div class="card card-3d">
+          <div class="section-header">
+            <h2>Fleet Assets — Pipe vs. Plant Status</h2>
+            <span class="muted">Missing data is never shown or summed as zero</span>
+          </div>
+          <div class="table-wrap">
+            <table class="asset-table">
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th>Pipe (Link)</th>
+                  <th>Plant (Health)</th>
+                  <th class="num">Actual / Expected</th>
+                  <th class="num">Ratio (5s avg)</th>
+                  <th class="num">Avail.</th>
+                  <th>Diagnosis / Estimate</th>
+                </tr>
+              </thead>
+              <tbody id="assets-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <aside class="card card-3d" id="alerts-section">
+          <div class="section-header">
+            <h2>Active Alerts &amp; Ingest</h2>
+          </div>
+          <div class="ingest-strip">
+            <div class="ing-kpi"><span class="muted">Received</span><strong class="num" id="ing-recv">0</strong></div>
+            <div class="ing-kpi" id="ing-bf-box"><span class="muted">Backfilled</span><strong class="num" id="ing-bf">0</strong></div>
+            <div class="ing-kpi" id="ing-dup-box"><span class="muted">Dupes Dropped</span><strong class="num" id="ing-dup">0</strong></div>
+            <div class="ing-kpi"><span class="muted">Unknown</span><strong class="num" id="ing-unk">0</strong></div>
+          </div>
+          <ul class="alert-list" id="alert-list">
+            <li class="all-clear">● All clear — no active faults or comms losses.</li>
+          </ul>
+        </aside>
       </div>
     </section>
 
-    <!-- Five Site Cards -->
-    <section class="site-cards" id="site-cards"></section>
-
-    <!-- Main Chart (with Tabs) + Needs Action List -->
-    <section class="grid-bottom">
-      <div class="card">
-        <div class="section-header">
-          <div class="tabs">
-            <button class="tab active" data-tab="fleet">Confirmed vs. Demand (+ Unreported Band)</button>
-            <button class="tab" data-tab="history">60s Site History</button>
-            <button class="tab" data-tab="outlook">6h Outlook</button>
+    <!-- TAB 2: Charts & 6h Outlook -->
+    <section class="tab-panel" id="tab-charts">
+      <div class="charts-row">
+        <div class="card card-3d chart-card">
+          <div class="section-header">
+            <h2>Fleet Confirmed Output vs Demand (kW)</h2>
+            <span class="muted">Gaps shown as breaks</span>
           </div>
-        </div>
-        <div id="tab-fleet" class="tab-panel">
           <div class="chart-box"><canvas id="chart-fleet"></canvas></div>
         </div>
-        <div id="tab-history" class="tab-panel hidden">
+        <div class="card card-3d chart-card">
+          <div class="section-header">
+            <h2>Per-Asset 60s History (/api/history)</h2>
+            <span class="muted">Null gaps preserved</span>
+          </div>
           <div class="spark-grid" id="spark-grid"></div>
         </div>
-        <div id="tab-outlook" class="tab-panel hidden">
+        <div class="card card-3d chart-card">
+          <div class="section-header">
+            <h2>6-Hour Outlook (kW)</h2>
+            <span class="muted" id="outlook-label">Oracle weather stand-in</span>
+          </div>
           <div class="chart-box"><canvas id="chart-outlook"></canvas></div>
         </div>
       </div>
-
-      <aside class="card" id="needs-action-card">
-        <div class="section-header">
-          <h2>Needs Action</h2>
-          <span class="muted">Sorted by priority</span>
-        </div>
-        <ul class="action-list" id="action-list">
-          <li class="muted">No action needed. All reporting sites normal.</li>
-        </ul>
-      </aside>
     </section>
 
-    <!-- Hidden Fault Console (?console=1) -->
-    <section class="card console-drawer hidden" id="console-drawer">
-      <div class="section-header">
-        <h2>Fault Injection Console (?console=1 · Requires ENABLE_FAULT_INJECTION=1)</h2>
-        <button class="btn btn-ok" id="btn-clear-all">Clear All Faults</button>
+    <!-- TAB 3: Decision Support & Bench Node -->
+    <section class="tab-panel" id="tab-decision">
+      <div class="grid-decision">
+        <div class="card card-3d">
+          <div class="section-header">
+            <h2>Availability &amp; Decision Support</h2>
+            <span class="muted">Demand model: SIMULATED</span>
+          </div>
+          <div class="split-stats">
+            <div><span class="muted">Firm (Hydro+Bio)</span><strong class="num" id="dec-firm">-- kW</strong></div>
+            <div><span class="muted">Variable (Solar+Wind)</span><strong class="num" id="dec-var">-- kW</strong></div>
+            <div><span class="muted">Demand</span><strong class="num" id="dec-demand">-- kW</strong></div>
+            <div><span class="muted">Gap Range</span><strong class="num" id="dec-gap">-- kW</strong></div>
+            <div><span class="muted">Confirmed Share</span><strong class="num" id="dec-share">-- %</strong></div>
+          </div>
+          <ul class="rec-list" id="rec-list"></ul>
+        </div>
+
+        <aside class="card card-3d bench-card" id="bench-card">
+          <div class="section-header">
+            <h2>Edge Node (BENCH-01)</h2>
+            <span class="badge tag-measured" id="bench-tag">MEASURED</span>
+          </div>
+          <p class="muted" style="margin-bottom: 12px;">USB power bank + 220 Ω resistor load. Not a renewable plant; excluded from fleet kW total.</p>
+          <div class="bench-metrics">
+            <div><span class="muted">Power</span><strong class="num" id="bench-mw">-- mW</strong></div>
+            <div><span class="muted">Nominal</span><strong class="num" id="bench-nom">-- mW</strong></div>
+            <div><span class="muted">Ratio</span><strong class="num" id="bench-ratio">--</strong></div>
+            <div><span class="muted">Bus V / I</span><strong class="num" id="bench-vi">--</strong></div>
+          </div>
+          <div id="bench-status" style="margin-top: 10px;">● LIVE · HEALTHY</div>
+        </aside>
       </div>
-      <div id="console-msg" class="muted" style="margin-bottom:8px;"></div>
-      <div class="console-grid" id="console-grid"></div>
     </section>
   </main>
 
+  <!-- Asset Inspector Modal (Click any asset row or topology node) -->
+  <div class="modal-backdrop hidden" id="inspector-modal">
+    <div class="modal-card card card-3d">
+      <div class="section-header">
+        <div>
+          <h2 id="insp-title">Asset Inspector</h2>
+          <span class="muted" id="insp-sub">--</span>
+        </div>
+        <button class="btn" id="insp-close" type="button">✕ Close</button>
+      </div>
+      <p id="insp-diag" style="margin-bottom: 12px; font-size: 13.5px;"></p>
+      <div class="chart-box" style="height: 240px;"><canvas id="chart-inspector"></canvas></div>
+    </div>
+  </div>
+
   <footer class="footer">
-    <span>Provenance dots: <strong class="dot-m">●</strong> Measured (bench) · <strong class="dot-r">●</strong> Replayed (Kaggle Solar) · <strong class="dot-s">●</strong> Simulated (physics/fallback)</span>
-    <span>Charts rendered offline with vendored Chart.js v4.</span>
+    <div class="legend-inline">
+      <strong>Data Provenance:</strong>
+      <span class="badge tag-measured">MEASURED</span> ESP32 + INA219 bench load ·
+      <span class="badge tag-replayed">REPLAYED</span> Kaggle Solar Power Generation Data ·
+      <span class="badge tag-simulated">SIMULATED</span> Physics / shape models &amp; fallback
+    </div>
+    <div>Charts rendered offline with vendored Chart.js v4. Monitoring &amp; decision support only.</div>
   </footer>
 
   <script src="/app.js"></script>
