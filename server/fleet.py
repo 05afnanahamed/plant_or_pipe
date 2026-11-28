@@ -156,9 +156,11 @@ class FleetEngine:
             return False
         if len(set(round(v, 4) for v in rt.recent_vals)) != 1:
             return False
+        # Zero output (e.g. a real plant trip) is PLANT_FAULT, not a stuck sensor
+        if abs(rt.recent_vals[-1]) < 1e-3:
+            return False
         ref_kw = rt.cfg.get("ref_kw") or rt.cfg.get("nominal_mw") or 1000.0
         mean_exp = sum(rt.recent_exps) / len(rt.recent_exps)
-        # Constant-expected plants (hydro/biomass) and variable plants both flag exact 10-sample repeats when active
         return mean_exp > 0.05 * ref_kw
 
     def build_state(self, now_ms: Optional[int] = None, advance: bool = True) -> dict:
