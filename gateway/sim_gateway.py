@@ -3,7 +3,7 @@ One Gateway per asset so comms_cut hits only that asset."""
 import time, random, threading, requests
 from datetime import datetime
 from server.expected import wind_expected, wind_speed, hydro_expected, biomass_expected
-from gateway.sdk import Gateway
+from gateway.sdk_persist import PersistentGateway as Gateway
 
 class SimClock:
     def __init__(self, c):
@@ -32,13 +32,10 @@ class SimAsset:
         if cmd == "comms_cut": self.gw.link_up = False
         elif cmd == "comms_restore": self.gw.link_up = True
         elif cmd == "clear": self.fault = "clear"; self.gw.link_up = True
-        elif cmd in ("trip", "derate", "stuck", "meter_dead"): self.fault = cmd
+        elif cmd in ("trip", "derate", "stuck"): self.fault = cmd
 
     def tick(self):
         for c in self.gw.commands(): self.apply(c.get("cmd") or c.get("fault"))
-        if self.fault == "meter_dead":
-            self.gw.heartbeat(self.a["id"])
-            return
         ts = int(time.time() * 1000)
         e = expected(self.a, self.clk, ts)
         if self.fault == "stuck":
@@ -49,7 +46,6 @@ class SimAsset:
         self.gw.emit(self.a["id"], round(v, 3), "mW" if self.bench else "kW",
                      "SIMULATED" if self.bench else self.a["tag"])   # fallback bench is never MEASURED
         self.gw.flush()
-        self.gw.heartbeat(self.a["id"])
 
     def loop(self):
         nxt = time.time()

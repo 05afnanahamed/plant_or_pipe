@@ -1,12 +1,12 @@
 """A4: one command for all non-hardware assets.
-   python gateway/run_all.py [--url http://localhost:8000] [--no-bench]
+   python gateway/run_all.py [--url http://127.0.0.1:8000] [--no-bench]
    --no-bench = ESP32 is live, so do NOT start the software BENCH-01 fallback."""
 import sys, os, time, argparse, threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from gateway import sim_gateway
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--url", default="http://localhost:8000")
+ap.add_argument("--url", default="http://127.0.0.1:8000")
 ap.add_argument("--no-bench", action="store_true")
 a = ap.parse_args()
 

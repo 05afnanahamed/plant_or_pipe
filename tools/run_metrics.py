@@ -3,7 +3,7 @@ Injects each fault n times, measures detection delay, writes docs/metrics.json."
 import time, json, argparse, statistics as st, requests, os
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--url", default="http://localhost:8000")
+ap.add_argument("--url", default="http://127.0.0.1:8000")
 ap.add_argument("--n", type=int, default=10)
 ap.add_argument("--normal-minutes", type=float, default=0)
 ap.add_argument("--out", default="docs/metrics.json")

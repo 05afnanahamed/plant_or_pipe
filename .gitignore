@@ -6,3 +6,4 @@ data/*.db-wal
 data/*.db-shm
 data/*.csv
 firmware/plant_or_pipe/secrets.h
+data/buffers/
